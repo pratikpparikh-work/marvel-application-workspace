@@ -1,0 +1,229 @@
+use std::time::Duration;
+
+use serde::{Deserialize, Serialize};
+
+use marvel_core::AppResult;
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+pub struct AppConfig {
+    #[serde(default)]
+    pub server: ServerConfig,
+    #[serde(default)]
+    pub database: DatabaseConfig,
+    #[serde(default)]
+    pub cache: CacheConfig,
+    #[serde(default)]
+    pub auth: AuthConfig,
+    #[serde(default)]
+    pub rate_limit: RateLimitConfig,
+    #[serde(default)]
+    pub acme: AcmeConfig,
+    #[serde(default)]
+    pub logging: LoggingConfig,
+    #[serde(default)]
+    pub external: ExternalApiConfig,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ServerConfig {
+    pub host: String,
+    pub port: u16,
+    pub workers: usize,
+}
+
+impl Default for ServerConfig {
+    fn default() -> Self {
+        Self {
+            host: "0.0.0.0".to_string(),
+            port: 8080,
+            workers: 4,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DatabaseConfig {
+    pub url: String,
+    pub pool_size: u32,
+    pub connect_timeout: u64,
+}
+
+impl Default for DatabaseConfig {
+    fn default() -> Self {
+        Self {
+            url: "postgres://marvel:marvel@localhost/marvel".to_string(),
+            pool_size: 10,
+            connect_timeout: 30,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CacheConfig {
+    #[serde(default = "default_cache_type")]
+    pub r#type: String,
+    pub ttl_seconds: u64,
+    pub max_capacity: u64,
+    pub redis_url: Option<String>,
+}
+
+fn default_cache_type() -> String {
+    "moka".to_string()
+}
+
+impl Default for CacheConfig {
+    fn default() -> Self {
+        Self {
+            r#type: "moka".to_string(),
+            ttl_seconds: 300,
+            max_capacity: 10000,
+            redis_url: None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AuthConfig {
+    pub jwt_secret: String,
+    pub jwt_expiry_seconds: u64,
+    pub refresh_token_expiry_seconds: u64,
+    pub argon2_memory_cost: u32,
+    pub argon2_time_cost: u32,
+    pub argon2_parallelism: u32,
+    #[serde(default = "default_pqc_algorithm")]
+    pub pqc_algorithm: String,
+    #[serde(default)]
+    pub pqc_use_kem: bool,
+    #[serde(default)]
+    pub pqc_signing_public_key: Option<String>,
+    #[serde(default)]
+    pub pqc_signing_private_key: Option<String>,
+    #[serde(default)]
+    pub pqc_kem_public_key: Option<String>,
+    #[serde(default)]
+    pub pqc_kem_private_key: Option<String>,
+}
+
+fn default_pqc_algorithm() -> String {
+    "ml-dsa".to_string()
+}
+
+impl Default for AuthConfig {
+    fn default() -> Self {
+        Self {
+            jwt_secret: "change-this-to-a-secure-random-string-at-least-32-bytes".to_string(),
+            jwt_expiry_seconds: 3600,
+            refresh_token_expiry_seconds: 604800,
+            argon2_memory_cost: 65536,
+            argon2_time_cost: 3,
+            argon2_parallelism: 4,
+            pqc_algorithm: "ml-dsa".to_string(),
+            pqc_use_kem: false,
+            pqc_signing_public_key: None,
+            pqc_signing_private_key: None,
+            pqc_kem_public_key: None,
+            pqc_kem_private_key: None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct RateLimitConfig {
+    pub requests_per_minute: u64,
+    pub burst: u64,
+}
+
+impl Default for RateLimitConfig {
+    fn default() -> Self {
+        Self {
+            requests_per_minute: 60,
+            burst: 10,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AcmeConfig {
+    pub enabled: bool,
+    pub domains: Vec<String>,
+    pub cache_dir: String,
+}
+
+impl Default for AcmeConfig {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            domains: vec!["api.marvel-app.example.com".to_string()],
+            cache_dir: "./acme-cache".to_string(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct LoggingConfig {
+    pub level: String,
+    pub format: String,
+}
+
+impl Default for LoggingConfig {
+    fn default() -> Self {
+        Self {
+            level: "info".to_string(),
+            format: "json".to_string(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+pub struct ExternalApiConfig {
+    pub superhero_api_token: String,
+}
+
+impl AppConfig {
+    pub fn load(env: &str, config_dir: &str) -> AppResult<Self> {
+        let builder = config::Config::builder()
+            .add_source(config::File::with_name(&format!("{}/default", config_dir)).required(false))
+            .add_source(config::File::with_name(&format!("{}/{}", config_dir, env)).required(false))
+            .add_source(config::Environment::with_prefix("MARVEL").separator("__"));
+
+        let config = builder
+            .build()
+            .map_err(|e| marvel_core::AppError::internal(format!("config error: {}", e)))?;
+
+        let app_config: AppConfig = config.try_deserialize().map_err(|e| {
+            marvel_core::AppError::internal(format!("config deserialize error: {}", e))
+        })?;
+
+        Ok(app_config)
+    }
+
+    pub fn from_env() -> AppResult<Self> {
+        dotenvy::dotenv().ok();
+        let env = std::env::var("MARVEL_ENV").unwrap_or_else(|_| "development".to_string());
+        let config_dir =
+            std::env::var("MARVEL_CONFIG_DIR").unwrap_or_else(|_| "./config".to_string());
+        let mut config = Self::load(&env, &config_dir)?;
+        if let Ok(url) = std::env::var("DATABASE_URL") {
+            config.database.url = url;
+        }
+        if let Ok(secret) = std::env::var("JWT_SECRET") {
+            config.auth.jwt_secret = secret;
+        }
+        if let Ok(token) = std::env::var("SUPERHERO_API_TOKEN") {
+            config.external.superhero_api_token = token;
+        }
+        Ok(config)
+    }
+
+    pub fn cache_ttl(&self) -> Duration {
+        Duration::from_secs(self.cache.ttl_seconds)
+    }
+
+    pub fn access_token_expiry(&self) -> Duration {
+        Duration::from_secs(self.auth.jwt_expiry_seconds)
+    }
+
+    pub fn refresh_token_expiry(&self) -> Duration {
+        Duration::from_secs(self.auth.refresh_token_expiry_seconds)
+    }
+}

@@ -1,0 +1,21 @@
+[package]
+name = "marvel-application"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "Application layer: services, DTOs, validation, and repository trait definitions"
+
+[dependencies]
+marvel-core = { path = "../marvel-core" }
+marvel-domain = { path = "../marvel-domain" }
+serde.workspace = true
+uuid.workspace = true
+chrono.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+async-trait.workspace = true
+
+[lib]
+name = "marvel_application"
+path = "src/lib.rs"

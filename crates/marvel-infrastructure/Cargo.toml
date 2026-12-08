@@ -1,0 +1,42 @@
+[package]
+name = "marvel-infrastructure"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "Data layer: PostgreSQL repositories, Moka cache, Argon2 hashing, JWT service"
+
+[dependencies]
+marvel-core = { path = "../marvel-core" }
+marvel-domain = { path = "../marvel-domain" }
+marvel-application = { path = "../marvel-application" }
+sqlx.workspace = true
+moka.workspace = true
+argon2.workspace = true
+jsonwebtoken.workspace = true
+ml-dsa.workspace = true
+slh-dsa.workspace = true
+ml-kem.workspace = true
+uuid.workspace = true
+chrono.workspace = true
+tracing.workspace = true
+config.workspace = true
+dotenvy.workspace = true
+tokio.workspace = true
+async-trait.workspace = true
+dashmap.workspace = true
+serde_json.workspace = true
+rand.workspace = true
+serde = { workspace = true }
+reqwest = { workspace = true, features = ["json"] }
+base64.workspace = true
+
+[features]
+default = ["moka-cache"]
+moka-cache = []
+offline = ["dashmap-cache"]
+dashmap-cache = []
+
+[lib]
+name = "marvel_infrastructure"
+path = "src/lib.rs"

@@ -1,0 +1,18 @@
+{
+  "provider": {
+    "corchestra": {
+      "options": {
+        "instanceURL": "https://corchestra.trianz.com"
+      },
+      "models": {
+        "Bach": {
+          "name": "Bach",
+          "tool_call": true,
+          "reasoning": false,
+          "temperature": true
+        }
+      }
+    }
+  },
+  "model": "corchestra/Bach"
+}

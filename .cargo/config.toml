@@ -1,0 +1,3 @@
+# Build settings
+[build]
+# jobs = 4  # Adjust based on CPU cores

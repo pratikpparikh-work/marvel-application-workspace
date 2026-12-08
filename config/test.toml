@@ -1,0 +1,17 @@
+[server]
+port = 0  # random port for test isolation
+
+[database]
+url = "postgres://marvel:marvel@localhost/marvel_test"
+pool_size = 5
+
+[auth]
+jwt_secret = "test-secret-key-for-testing-only-32-bytes"
+jwt_expiry_seconds = 3600
+
+[logging]
+level = "error"
+format = "pretty"
+
+[external]
+superhero_api_token = ""

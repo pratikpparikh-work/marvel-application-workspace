@@ -1,0 +1,25 @@
+{
+  "command": {},
+  "plugin": [],
+  "share": "disabled",
+  "model": "corchestra/Bach",
+  "username": "pratikparikh",
+  "mode": {},
+  "agent": {},
+  "provider": {
+    "corchestra": {
+      "options": {
+        "baseURL": "https://corchestra.trianz.com/v1",
+        "instanceURL": "https://corchestra.trianz.com"
+      },
+      "models": {
+        "Bach": {
+          "name": "Bach",
+          "reasoning": false,
+          "temperature": true,
+          "tool_call": true
+        }
+      }
+    }
+  }
+}

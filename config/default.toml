@@ -1,0 +1,44 @@
+[server]
+host = "0.0.0.0"
+port = 8080
+workers = 4
+
+[database]
+url = "postgres://marvel:marvel@localhost/marvel"
+pool_size = 10
+connect_timeout = 30
+
+[cache]
+type = "moka"
+ttl_seconds = 300
+max_capacity = 10000
+
+[auth]
+jwt_secret = "change-this-to-a-secure-random-string-at-least-32-bytes"
+jwt_expiry_seconds = 3600
+refresh_token_expiry_seconds = 604800
+argon2_memory_cost = 65536
+argon2_time_cost = 3
+argon2_parallelism = 4
+pqc_algorithm = "ml-dsa"
+pqc_use_kem = false
+pqc_signing_public_key = ""
+pqc_signing_private_key = ""
+pqc_kem_public_key = ""
+pqc_kem_private_key = ""
+
+[rate_limit]
+requests_per_minute = 60
+burst = 10
+
+[acme]
+enabled = false
+domains = ["api.marvel-app.example.com"]
+cache_dir = "./acme-cache"
+
+[logging]
+level = "info"
+format = "json"
+
+[external]
+superhero_api_token = ""

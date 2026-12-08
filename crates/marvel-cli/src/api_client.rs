@@ -1,0 +1,260 @@
+use serde::{Deserialize, Serialize};
+
+#[derive(Debug, Serialize)]
+pub struct LoginRequest {
+    pub email: String,
+    pub password: String,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct LoginResponse {
+    pub access_token: String,
+    pub refresh_token: String,
+    #[serde(default)]
+    pub expires_in: u64,
+    pub user: LoginUser,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct LoginUser {
+    pub id: String,
+    pub email: String,
+    pub role: String,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct CharacterResponse {
+    pub id: String,
+    pub alias: String,
+    pub real_name: String,
+    pub description: Option<String>,
+    pub alignment: String,
+    pub status: String,
+    #[serde(default)]
+    pub powers: Vec<PowerSummary>,
+    pub appearances_count: usize,
+    pub created_at: String,
+    pub updated_at: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[allow(dead_code)]
+pub struct PowerSummary {
+    pub id: String,
+    pub name: String,
+    pub category: String,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct PaginatedCharacters {
+    pub data: Vec<CharacterResponse>,
+    pub page: u64,
+    pub limit: u64,
+    pub total: u64,
+}
+
+pub struct ApiClient {
+    base_url: String,
+    client: reqwest::Client,
+}
+
+impl ApiClient {
+    pub fn new(base_url: &str) -> Self {
+        Self {
+            base_url: base_url.trim_end_matches('/').to_string(),
+            client: reqwest::Client::new(),
+        }
+    }
+
+    pub async fn login(
+        &self,
+        email: &str,
+        password: &str,
+    ) -> Result<LoginResponse, Box<dyn std::error::Error>> {
+        let url = format!("{}/api/v1/auth/login", self.base_url);
+        let req = LoginRequest {
+            email: email.to_string(),
+            password: password.to_string(),
+        };
+        let resp = self
+            .client
+            .post(&url)
+            .json(&req)
+            .send()
+            .await?
+            .error_for_status()?;
+        let data: LoginResponse = resp.json().await?;
+        Ok(data)
+    }
+
+    pub async fn sync_by_id(
+        &self,
+        token: &str,
+        id: &str,
+    ) -> Result<CharacterResponse, Box<dyn std::error::Error>> {
+        let url = format!("{}/api/v1/sync/id/{}", self.base_url, id);
+        let resp = self
+            .client
+            .get(&url)
+            .bearer_auth(token)
+            .send()
+            .await?
+            .error_for_status()?;
+        let data: CharacterResponse = resp.json().await?;
+        Ok(data)
+    }
+
+    pub async fn search_and_sync(
+        &self,
+        token: &str,
+        query: &str,
+    ) -> Result<Vec<CharacterResponse>, Box<dyn std::error::Error>> {
+        let query_string = serde_urlencoded::to_string([("q", query)])?;
+        let url = format!("{}/api/v1/sync/search?{}", self.base_url, query_string);
+        let resp = self
+            .client
+            .get(&url)
+            .bearer_auth(token)
+            .send()
+            .await?
+            .error_for_status()?;
+        let data: Vec<CharacterResponse> = resp.json().await?;
+        Ok(data)
+    }
+
+    pub async fn list_characters(
+        &self,
+        token: &str,
+        page: u64,
+        limit: u64,
+        search: Option<&str>,
+    ) -> Result<PaginatedCharacters, Box<dyn std::error::Error>> {
+        let mut params: Vec<(&str, String)> =
+            vec![("page", page.to_string()), ("limit", limit.to_string())];
+        if let Some(q) = search {
+            params.push(("search", q.to_string()));
+        }
+        let query_string = serde_urlencoded::to_string(&params)?;
+        let url = format!("{}/api/v1/characters?{}", self.base_url, query_string);
+
+        let resp = self
+            .client
+            .get(&url)
+            .bearer_auth(token)
+            .send()
+            .await?
+            .error_for_status()?;
+        let data: PaginatedCharacters = resp.json().await?;
+        Ok(data)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_login_response_deserialization() {
+        let json = r#"{
+            "access_token": "abc123",
+            "refresh_token": "def456",
+            "expires_in": 3600,
+            "user": {
+                "id": "550e8400-e29b-41d4-a716-446655440000",
+                "email": "user@example.com",
+                "role": "admin"
+            }
+        }"#;
+        let resp: LoginResponse = serde_json::from_str(json).unwrap();
+        assert_eq!(resp.access_token, "abc123");
+        assert_eq!(resp.refresh_token, "def456");
+        assert_eq!(resp.expires_in, 3600);
+        assert_eq!(resp.user.id, "550e8400-e29b-41d4-a716-446655440000");
+        assert_eq!(resp.user.email, "user@example.com");
+        assert_eq!(resp.user.role, "admin");
+    }
+
+    #[test]
+    fn test_login_response_missing_expires_in() {
+        let json = r#"{
+            "access_token": "abc123",
+            "refresh_token": "def456",
+            "user": {
+                "id": "550e8400-e29b-41d4-a716-446655440000",
+                "email": "user@example.com",
+                "role": "admin"
+            }
+        }"#;
+        let resp: LoginResponse = serde_json::from_str(json).unwrap();
+        assert_eq!(resp.expires_in, 0);
+    }
+
+    #[test]
+    fn test_character_response_deserialization() {
+        let json = r#"{
+            "id": "550e8400-e29b-41d4-a716-446655440000",
+            "alias": "Spider-Man",
+            "real_name": "Peter Parker",
+            "description": "Your friendly neighborhood Spider-Man",
+            "alignment": "hero",
+            "status": "active",
+            "affiliation": null,
+            "powers": [
+                {"id": "550e8400-e29b-41d4-a716-446655440010", "name": "Strength", "category": "physical"}
+            ],
+            "appearances_count": 3,
+            "created_at": "2024-01-01T00:00:00Z",
+            "updated_at": "2024-01-01T00:00:00Z"
+        }"#;
+        let resp: CharacterResponse = serde_json::from_str(json).unwrap();
+        assert_eq!(resp.alias, "Spider-Man");
+        assert_eq!(resp.real_name, "Peter Parker");
+        assert_eq!(resp.alignment, "hero");
+        assert_eq!(resp.status, "active");
+        assert_eq!(resp.powers.len(), 1);
+        assert_eq!(resp.powers[0].name, "Strength");
+        assert_eq!(resp.appearances_count, 3);
+    }
+
+    #[test]
+    fn test_paginated_characters_deserialization() {
+        let json = r#"{
+            "data": [
+                {
+                    "id": "550e8400-e29b-41d4-a716-446655440000",
+                    "alias": "Spider-Man",
+                    "real_name": "Peter Parker",
+                    "description": null,
+                    "alignment": "hero",
+                    "status": "active",
+                    "affiliation": null,
+                    "powers": [],
+                    "appearances_count": 0,
+                    "created_at": "2024-01-01T00:00:00Z",
+                    "updated_at": "2024-01-01T00:00:00Z"
+                }
+            ],
+            "page": 1,
+            "limit": 20,
+            "total": 1
+        }"#;
+        let resp: PaginatedCharacters = serde_json::from_str(json).unwrap();
+        assert_eq!(resp.page, 1);
+        assert_eq!(resp.limit, 20);
+        assert_eq!(resp.total, 1);
+        assert_eq!(resp.data.len(), 1);
+        assert_eq!(resp.data[0].alias, "Spider-Man");
+    }
+
+    #[test]
+    fn test_api_client_new() {
+        let client = ApiClient::new("http://localhost:8080/");
+        assert_eq!(client.base_url, "http://localhost:8080");
+    }
+
+    #[test]
+    fn test_api_client_new_no_trailing_slash() {
+        let client = ApiClient::new("http://localhost:8080");
+        assert_eq!(client.base_url, "http://localhost:8080");
+    }
+}

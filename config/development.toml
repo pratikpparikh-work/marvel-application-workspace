@@ -1,0 +1,9 @@
+[server]
+workers = 8
+
+[database]
+pool_size = 20
+
+[logging]
+level = "debug"
+format = "pretty"

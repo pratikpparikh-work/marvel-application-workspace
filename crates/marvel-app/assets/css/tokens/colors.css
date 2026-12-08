@@ -1,0 +1,133 @@
+:root {
+  --color-primary-50: #fef2f2;
+  --color-primary-100: #fee2e2;
+  --color-primary-200: #fecaca;
+  --color-primary-300: #fca5a5;
+  --color-primary-400: #f87171;
+  --color-primary-500: #ed1d24;
+  --color-primary-600: #c41e24;
+  --color-primary-700: #9a1a1d;
+  --color-primary-800: #6b141a;
+  --color-primary-900: #3f0c11;
+
+  --color-surface-50: #ffffff;
+  --color-surface-100: #f5f5f5;
+  --color-surface-200: #e5e5e5;
+  --color-surface-300: #d4d4d4;
+  --color-surface-400: #a3a3a3;
+  --color-surface-500: #737373;
+  --color-surface-600: #525252;
+  --color-surface-700: #404040;
+  --color-surface-800: #262626;
+  --color-surface-900: #121212;
+
+  --color-border: #d4d4d4;
+  --color-border-light: #e5e5e5;
+
+  --color-text-primary: #1a1a1a;
+  --color-text-secondary: #4a4a4a;
+  --color-text-muted: #7a7a7a;
+
+  --color-success: #28a745;
+  --color-success-bg: rgba(40, 167, 69, 0.15);
+  --color-success-text: #155724;
+  --color-warning: #ffc107;
+  --color-warning-bg: rgba(255, 193, 7, 0.15);
+  --color-warning-text: #856404;
+  --color-error: #dc3545;
+  --color-error-bg: rgba(220, 53, 69, 0.15);
+  --color-error-text: #721c24;
+  --color-info: #0d6efd;
+  --color-info-bg: rgba(13, 110, 253, 0.15);
+  --color-info-text: #087123;
+
+  --color-alignment-hero: #4f9eff;
+  --color-alignment-hero-bg: rgba(79, 158, 255, 0.15);
+  --color-alignment-villain: var(--color-primary-500);
+  --color-alignment-villain-bg: rgba(237, 29, 36, 0.15);
+  --color-alignment-anti-hero: #9b51e0;
+  --color-alignment-anti-hero-bg: rgba(155, 81, 224, 0.15);
+
+  --color-status-active: #28a745;
+  --color-status-active-bg: rgba(40, 167, 69, 0.15);
+  --color-status-retired: #ffc107;
+  --color-status-retired-bg: rgba(255, 193, 7, 0.15);
+  --color-status-deceased: #6c757d;
+  --color-status-deceased-bg: rgba(108, 117, 125, 0.15);
+}
+
+:root[data-theme="dark"] {
+  --color-surface-50: #121212;
+  --color-surface-100: #1a1a1a;
+  --color-surface-200: #262626;
+  --color-surface-300: #404040;
+  --color-surface-400: #525252;
+  --color-surface-500: #737373;
+  --color-surface-600: #a3a3a3;
+  --color-surface-700: #d4d4d4;
+  --color-surface-800: #e5e5e5;
+  --color-surface-900: #ffffff;
+
+  --color-border: #2d2d2d;
+  --color-border-light: #404040;
+
+  --color-text-primary: #e5e5e5;
+  --color-text-secondary: #a3a3a3;
+  --color-text-muted: #737373;
+
+  --color-success-bg: rgba(40, 167, 69, 0.2);
+  --color-success-text: #d1e7dd;
+  --color-warning-bg: rgba(255, 193, 7, 0.2);
+  --color-warning-text: #fff3cd;
+  --color-error-bg: rgba(220, 53, 69, 0.2);
+  --color-error-text: #f8d7da;
+  --color-info-bg: rgba(13, 110, 253, 0.2);
+  --color-info-text: #cff4ff;
+
+  --color-alignment-hero-bg: rgba(79, 158, 255, 0.2);
+  --color-alignment-villain-bg: rgba(237, 29, 36, 0.2);
+  --color-alignment-anti-hero-bg: rgba(155, 81, 224, 0.2);
+
+  --color-status-active-bg: rgba(40, 167, 69, 0.2);
+  --color-status-retired-bg: rgba(255, 193, 7, 0.2);
+  --color-status-deceased-bg: rgba(108, 117, 125, 0.2);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root[data-theme="system"] {
+    --color-surface-50: #121212;
+    --color-surface-100: #1a1a1a;
+    --color-surface-200: #262626;
+    --color-surface-300: #404040;
+    --color-surface-400: #525252;
+    --color-surface-500: #737373;
+    --color-surface-600: #a3a3a3;
+    --color-surface-700: #d4d4d4;
+    --color-surface-800: #e5e5e5;
+    --color-surface-900: #ffffff;
+
+    --color-border: #2d2d2d;
+    --color-border-light: #404040;
+
+    --color-text-primary: #e5e5e5;
+    --color-text-secondary: #a3a3a3;
+    --color-text-muted: #737373;
+
+    --color-success-bg: rgba(40, 167, 69, 0.2);
+    --color-success-text: #d1e7dd;
+    --color-warning-bg: rgba(255, 193, 7, 0.2);
+    --color-warning-text: #fff3cd;
+    --color-error-bg: rgba(220, 53, 69, 0.2);
+    --color-error-text: #f8d7da;
+    --color-info-bg: rgba(13, 110, 253, 0.2);
+    --color-info-text: #cff4ff;
+
+    --color-alignment-hero-bg: rgba(79, 158, 255, 0.2);
+    --color-alignment-villain-bg: rgba(237, 29, 36, 0.2);
+    --color-alignment-anti-hero-bg: rgba(155, 81, 224, 0.2);
+
+    --color-status-active-bg: rgba(40, 167, 69, 0.2);
+    --color-status-retired-bg: rgba(255, 193, 7, 0.2);
+    --color-status-deceased-bg: rgba(108, 117, 125, 0.2);
+  }
+}

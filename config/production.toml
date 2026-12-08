@@ -1,0 +1,23 @@
+[server]
+workers = 8
+
+[database]
+pool_size = 20
+
+[auth]
+jwt_expiry_seconds = 1800
+
+[rate_limit]
+requests_per_minute = 120
+
+[acme]
+enabled = true
+domains = ["api.marvel-app.example.com"]
+cache_dir = "/var/lib/marvel-api/acme-cache"
+
+[logging]
+level = "info"
+format = "json"
+
+[external]
+superhero_api_token = ""

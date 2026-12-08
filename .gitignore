@@ -1,0 +1,39 @@
+# Rust
+/target/
+**/*.rs.bk
+*.pdb
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Environment
+.env
+.env.local
+
+# Build artifacts
+assets_output/
+acme-cache/
+
+# Docker
+*.pid
+
+# Coverage
+coverage/
+*.tarpaulin-report
+
+# Database
+*.db
+*.db-shm
+*.db-wal
+
+# Vendor directory (for offline builds)
+vendor/
+!vendor/block/

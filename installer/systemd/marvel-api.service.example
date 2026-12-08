@@ -1,0 +1,20 @@
+[Unit]
+Description=Marvel Character Management API Server
+After=network.target postgresql.service
+Requires=postgresql.service
+
+[Service]
+Type=simple
+User=marvel
+Group=marvel
+WorkingDirectory=/opt/marvel
+ExecStart=/usr/local/bin/marvel-api
+Restart=always
+RestartSec=5
+Environment=MARVEL_ENV=production
+Environment=MARVEL_CONFIG_DIR=/opt/marvel/config
+Environment=MARVEL_DATABASE__URL=postgres://marvel:marvel@localhost/marvel
+Environment=MARVEL_AUTH__JWT_SECRET=your-secure-jwt-secret-here
+
+[Install]
+WantedBy=multi-user.target

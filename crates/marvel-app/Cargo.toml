@@ -1,0 +1,38 @@
+[package]
+name = "marvel-app"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "Presentation layer (frontend): Dioxus application for web SSR and desktop targets"
+
+[dependencies]
+dioxus = { workspace = true, features = ["router", "asset"] }
+dioxus-desktop = { workspace = true, optional = true }
+dioxus-router = "0.8.0-alpha.4"
+manganis = "0.8.0-alpha.4"
+serde.workspace = true
+serde_json.workspace = true
+tracing.workspace = true
+
+ [target.'cfg(target_arch = "wasm32")'.dependencies]
+console_error_panic_hook = "0.1"
+reqwest = { version = "0.13", default-features = false, features = ["json"] }
+web-sys = { version = "0.3", features = ["Window", "Storage", "MediaQueryList", "MediaQueryListEvent"] }
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+reqwest.workspace = true
+
+[features]
+default = ["web"]
+web = ["dioxus/web"]
+desktop = ["dioxus/desktop", "dioxus-desktop"]
+ssr = ["dioxus/fullstack"]
+
+[lib]
+name = "marvel_app"
+path = "src/lib.rs"
+
+[[bin]]
+name = "marvel-app"
+path = "src/main.rs"

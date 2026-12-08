@@ -1,0 +1,20 @@
+[package]
+name = "marvel-domain"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "Domain layer: entities, value objects, enums for the Marvel character application"
+
+[dependencies]
+marvel-core = { path = "../marvel-core" }
+serde.workspace = true
+uuid.workspace = true
+chrono.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true
+
+[lib]
+name = "marvel_domain"
+path = "src/lib.rs"

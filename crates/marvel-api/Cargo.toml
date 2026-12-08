@@ -1,0 +1,36 @@
+[package]
+name = "marvel-api"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "Presentation layer (backend): Salvo web server with JWT auth, handlers, and middleware"
+
+[dependencies]
+marvel-core = { path = "../marvel-core" }
+marvel-domain = { path = "../marvel-domain" }
+marvel-application = { path = "../marvel-application" }
+marvel-infrastructure = { path = "../marvel-infrastructure" }
+salvo.workspace = true
+salvo-jwt-auth.workspace = true
+salvo-session.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+config.workspace = true
+dotenvy.workspace = true
+clap.workspace = true
+uuid.workspace = true
+chrono.workspace = true
+async-trait.workspace = true
+reqwest.workspace = true
+
+[lib]
+name = "marvel_api"
+path = "src/lib.rs"
+
+[[bin]]
+name = "marvel-api"
+path = "src/main.rs"

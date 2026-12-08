@@ -1,0 +1,172 @@
+#!/usr/bin/env just
+# Marvel Character Application - Task Runner
+# Usage: just <task> [args...]
+
+# --- Environment ---
+# Set MARVEL_ENV to control the environment (development, production, test)
+export MARVEL_ENV := "development"
+
+# --- Primary Tasks ---
+
+# Build all crates (debug)
+build:
+    cargo build --workspace
+
+# Build all crates (release)
+release:
+    cargo build --workspace --release
+
+# Check all crates compile
+check:
+    cargo check --workspace
+
+# Check with all features
+check-all:
+    cargo check --workspace --all-features
+
+# Run all tests
+test:
+    cargo test --workspace
+
+# Run tests for a specific crate
+test-core:
+    cargo test -p marvel-core
+
+test-domain:
+    cargo test -p marvel-domain
+
+test-application:
+    cargo test -p marvel-application
+
+test-infrastructure:
+    cargo test -p marvel-infrastructure
+
+test-api:
+    cargo test -p marvel-api
+
+# Format all code
+fmt:
+    cargo fmt --all
+
+# Format check
+fmt-check:
+    cargo fmt --all -- --check
+
+# Run clippy on all crates
+clippy:
+    cargo clippy --workspace -- -D warnings
+
+# Run clippy with all features
+clippy-all:
+    cargo clippy --workspace --all-features -- -D warnings
+
+# --- Development ---
+
+# Start the API server in development mode
+dev-api:
+    cargo run -p marvel-api
+
+# Start the API server in development mode with auto-reload (requires cargo-watch)
+dev-api-watch:
+    cargo watch -x "run -p marvel-api"
+
+# Start the Dioxus desktop app
+dev-app:
+    cargo run -p marvel-app --no-default-features --features desktop
+
+# Start the Dioxus web dev server
+dev-app-web:
+    cargo run -p marvel-app
+
+# --- CLI ---
+
+# Build the CLI tool
+cli-build:
+    cargo build -p marvel-cli
+
+# Run the CLI tool
+cli:
+    cargo run -p marvel-cli --
+
+# Run the CLI with auto-reload (requires cargo-watch)
+cli-watch:
+    cargo watch -x "run -p marvel-cli"
+
+# Start both API and frontend
+dev:
+    cargo run -p marvel-api &
+    cargo run -p marvel-app --no-default-features --features desktop
+
+# --- Database ---
+
+# Run database migrations
+migrate:
+    sqlx migrate run
+
+# Run migrations in test database
+migrate-test:
+    MARVEL_ENV=test sqlx migrate run
+
+# Revert the last migration
+migrate-revert:
+    sqlx migrate revert
+
+# Create a new migration file
+migrate-create name="migration_name":
+    sqlx migrate add --source migrations {{name}}
+
+# Drop all tables and re-run migrations (dangerous!)
+migrate-reset:
+    sqlx database drop --force
+    sqlx migrate run
+
+# --- Docker ---
+
+# Start PostgreSQL and Redis via Docker Compose
+docker-up:
+    docker-compose -f installer/docker/docker-compose.yml up -d
+
+# Stop Docker Compose services
+docker-down:
+    docker-compose -f installer/docker/docker-compose.yml down
+
+# Build Docker image
+docker-build:
+    docker build -f installer/docker/Dockerfile -t marvel-app .  --no-cache
+
+# --- Installation ---
+
+# Install the application (builds and copies binaries)
+install: release
+    cp target/release/marvel-api /usr/local/bin/
+    cp target/release/marvel-app /usr/local/bin/
+
+# Uninstall the application
+uninstall:
+    rm -f /usr/local/bin/marvel-api /usr/local/bin/marvel-app
+
+# --- Offline Fallback (no network required for cached deps) ---
+# Uses axum instead of Salvo, dashmap instead of Moka, config crate instead of Figment,
+# and manual signal-based routing instead of dioxus-router.
+offline-check:
+    cargo check --workspace --features offline
+
+# --- Documentation ---
+
+# Open documentation in browser
+docs:
+    cargo doc --workspace --no-deps --open
+
+# --- Full Verification (CI-style) ---
+
+# Run all checks: fmt, clippy, test
+ci: fmt-check clippy test
+
+# --- Cleanup ---
+
+# Clean build artifacts
+clean:
+    cargo clean
+
+# Clean and rebuild
+rebuild: clean build

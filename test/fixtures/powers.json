@@ -1,0 +1,27 @@
+[
+    {
+        "name": "Super Strength",
+        "description": "Enhanced physical strength",
+        "category": "physical"
+    },
+    {
+        "name": "Flight",
+        "description": "Ability to fly",
+        "category": "physical"
+    },
+    {
+        "name": "Energy Blast",
+        "description": "Projection of energy",
+        "category": "energy"
+    },
+    {
+        "name": "Telepathy",
+        "description": "Mind reading and mental manipulation",
+        "category": "mental"
+    },
+    {
+        "name": "Cosmic Awareness",
+        "description": "Omnipresent cosmic awareness",
+        "category": "cosmic"
+    }
+]

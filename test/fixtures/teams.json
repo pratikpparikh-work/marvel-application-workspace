@@ -1,0 +1,14 @@
+[
+    {
+        "name": "Avengers",
+        "description": "Earth's mightiest heroes"
+    },
+    {
+        "name": "X-Men",
+        "description": "Mutant superhero team"
+    },
+    {
+        "name": "Guardians of the Galaxy",
+        "description": "Intergalactic superhero team"
+    }
+]

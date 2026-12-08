@@ -1,0 +1,29 @@
+[
+    {
+        "alias": "Spider-Man",
+        "real_name": "Peter Parker",
+        "description": "Your friendly neighborhood Spider-Man",
+        "alignment": "hero",
+        "status": "active",
+        "affiliation_id": null,
+        "power_ids": []
+    },
+    {
+        "alias": "Iron Man",
+        "real_name": "Tony Stark",
+        "description": "Genius billionaire playboy philanthropist",
+        "alignment": "hero",
+        "status": "deceased",
+        "affiliation_id": null,
+        "power_ids": []
+    },
+    {
+        "alias": "Thanos",
+        "real_name": "Thanos",
+        "description": "Mad titan",
+        "alignment": "villain",
+        "status": "active",
+        "affiliation_id": null,
+        "power_ids": []
+    }
+]

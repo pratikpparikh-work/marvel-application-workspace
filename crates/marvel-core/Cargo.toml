@@ -1,0 +1,17 @@
+[package]
+name = "marvel-core"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "Shared kernel: error types, traits, constants for the Marvel character application"
+
+[dependencies]
+thiserror.workspace = true
+serde.workspace = true
+uuid.workspace = true
+chrono.workspace = true
+
+[lib]
+name = "marvel_core"
+path = "src/lib.rs"
