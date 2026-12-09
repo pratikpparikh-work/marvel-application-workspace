@@ -14,32 +14,35 @@ pub fn Modal(props: ModalProps) -> Element {
         return rsx! {};
     }
     rsx! {
-        div {
-            class: "modal-overlay",
-            onclick: move |_| props.on_close.call(()),
-        }
-        div {
-            class: "modal",
-            onclick: move |_| {},
+        Portal {
+            target: RenderTargetId::ROOT,
             div {
-                class: "modal-header",
-                h2 { "{props.title}" }
-                button {
-                    class: "btn btn-secondary btn-sm",
-                    onclick: move |_| props.on_close.call(()),
-                    "×",
-                }
-            }
-            div {
-                class: "modal-content",
-                { props.children }
-            }
-            div {
-                class: "modal-footer",
-                button {
-                    class: "btn btn-primary",
-                    onclick: move |_| props.on_close.call(()),
-                    "Close",
+                class: "modal-overlay",
+                onclick: move |_| props.on_close.call(()),
+                div {
+                    class: "modal",
+                    onclick: move |e| e.stop_propagation(),
+                    div {
+                        class: "modal-header",
+                        h2 { "{props.title}" }
+                        button {
+                            class: "btn btn-secondary btn-sm",
+                            onclick: move |_| props.on_close.call(()),
+                            "×",
+                        }
+                    }
+                    div {
+                        class: "modal-content",
+                        { props.children }
+                    }
+                    div {
+                        class: "modal-footer",
+                        button {
+                            class: "btn btn-primary",
+                            onclick: move |_| props.on_close.call(()),
+                            "Close",
+                        }
+                    }
                 }
             }
         }

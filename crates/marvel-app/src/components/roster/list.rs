@@ -90,10 +90,12 @@ pub fn RosterList() -> Element {
             div {
                 class: "flex justify-between items-center mb-4",
                 h2 { "My Rosters" }
-                button {
-                    class: "btn btn-primary",
-                    onclick: move |_| show_create_modal.set(true),
-                    "Create Roster",
+                if !rosters.read().is_empty() {
+                    button {
+                        class: "btn btn-primary",
+                        onclick: move |_| show_create_modal.set(true),
+                        "Create Roster",
+                    }
                 }
             }
             if *loading.read() {

@@ -46,13 +46,6 @@ static MAIN_CSS: Asset = asset!(
     AssetOptions::css().with_preload(true)
 );
 
-#[cfg(target_arch = "wasm32")]
-#[component]
-fn AppStylesheet() -> Element {
-    rsx! { document::Stylesheet { href: MAIN_CSS, crossorigin: "anonymous" } }
-}
-
-#[cfg(not(target_arch = "wasm32"))]
 #[component]
 fn AppStylesheet() -> Element {
     rsx! { document::Stylesheet { href: MAIN_CSS } }
