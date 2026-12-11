@@ -23,10 +23,9 @@ pub fn initials(alias: &str) -> String {
 }
 
 pub fn avatar_hue(alias: &str) -> u32 {
-    alias
-        .bytes()
-        .fold(7u32, |acc, b| acc.wrapping_mul(31).wrapping_add(u32::from(b)))
-        % 360
+    alias.bytes().fold(7u32, |acc, b| {
+        acc.wrapping_mul(31).wrapping_add(u32::from(b))
+    }) % 360
 }
 
 #[component]

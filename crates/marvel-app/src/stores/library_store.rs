@@ -16,13 +16,21 @@ const UNDO_WINDOW_MS: u64 = 5000;
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum UndoAction {
-    RestoreRoster { roster: RosterResponse, ticket: u64 },
-    RestoreCharacter { id: String, ticket: u64 },
+    RestoreRoster {
+        roster: RosterResponse,
+        ticket: u64,
+    },
+    RestoreCharacter {
+        id: String,
+        ticket: u64,
+    },
     ReAddRosterMember {
         roster_id: String,
         character: CharacterSummary,
     },
-    RestoreFavorite { character: CharacterSummary },
+    RestoreFavorite {
+        character: CharacterSummary,
+    },
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -141,12 +149,19 @@ impl Library {
         auth.with_mut(|s| s.logout());
         api.with_mut(|a| a.clear_token());
         AuthStore::clear_token();
-        self.toast("Your session expired. Please sign in again.", ToastType::Info);
+        self.toast(
+            "Your session expired. Please sign in again.",
+            ToastType::Info,
+        );
     }
 
     pub fn clear(&self) {
-        let (mut f, mut fi, mut r, mut l) =
-            (self.favorites, self.favorite_items, self.rosters, self.loaded);
+        let (mut f, mut fi, mut r, mut l) = (
+            self.favorites,
+            self.favorite_items,
+            self.rosters,
+            self.loaded,
+        );
         f.set(HashSet::new());
         fi.set(Vec::new());
         r.set(Vec::new());
@@ -213,7 +228,10 @@ impl Library {
         );
         let client = self.client();
         spawn_forever(async move {
-            match client.create_roster(&CreateRosterRequest { name: name.clone() }).await {
+            match client
+                .create_roster(&CreateRosterRequest { name: name.clone() })
+                .await
+            {
                 Ok(mut created) => {
                     if let Some(member) = first_member.clone() {
                         let req = AddRosterCharacterRequest {
@@ -305,7 +323,10 @@ impl Library {
                     if let Some(r) = rosters.write().iter_mut().find(|r| r.id == roster_id) {
                         r.characters.retain(|c| c.id != character.id);
                     }
-                    lib.toast(format!("Couldn't add {}: {e}", character.alias), ToastType::Error);
+                    lib.toast(
+                        format!("Couldn't add {}: {e}", character.alias),
+                        ToastType::Error,
+                    );
                 }
             }
         });
@@ -338,7 +359,10 @@ impl Library {
                         let at = index.unwrap_or(r.characters.len()).min(r.characters.len());
                         r.characters.insert(at, character.clone());
                     }
-                    lib.toast(format!("Couldn't remove {}: {e}", character.alias), ToastType::Error);
+                    lib.toast(
+                        format!("Couldn't remove {}: {e}", character.alias),
+                        ToastType::Error,
+                    );
                 }
             }
         });

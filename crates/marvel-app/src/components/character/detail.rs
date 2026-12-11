@@ -138,8 +138,8 @@ pub fn CharacterDetail(props: CharacterDetailProps) -> Element {
         })
         .cloned()
         .collect();
-    let has_stat_powers = c.powers.iter().any(|p| is_stat_power(&p.name))
-        && (stats_loading || !stat_list.is_empty());
+    let has_stat_powers =
+        c.powers.iter().any(|p| is_stat_power(&p.name)) && (stats_loading || !stat_list.is_empty());
     let banner_style = c
         .image_url
         .as_ref()

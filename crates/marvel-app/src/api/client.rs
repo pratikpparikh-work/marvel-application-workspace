@@ -191,7 +191,12 @@ impl ApiClient {
             query.page.max(1),
             query.limit.max(1)
         );
-        if let Some(search) = query.search.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+        if let Some(search) = query
+            .search
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+        {
             path.push_str(&format!("&search={}", encode_query(search)));
         }
         if let Some(alignment) = query.alignment.as_deref().filter(|a| !a.is_empty()) {
@@ -217,8 +222,11 @@ impl ApiClient {
     }
 
     pub async fn sync_search(&self, query: &str) -> Result<Vec<CharacterResponse>, String> {
-        self.get(&format!("/api/v1/sync/search?q={}", encode_query(query.trim())))
-            .await
+        self.get(&format!(
+            "/api/v1/sync/search?q={}",
+            encode_query(query.trim())
+        ))
+        .await
     }
 
     pub async fn get_character(&self, id: &str) -> Result<CharacterResponse, String> {
