@@ -1,4 +1,3 @@
-use std::str::FromStr;
 use std::sync::Arc;
 
 use marvel_application::{
@@ -7,10 +6,11 @@ use marvel_application::{
 };
 use marvel_core::AppResult;
 use marvel_infrastructure::{
-    decode_pem_key, AppConfig, Argon2Hasher, Database, MokaCache, PostgresAppearanceRepository,
+    AppConfig, Argon2Hasher, Database, MokaCache, PostgresAppearanceRepository,
     PostgresCharacterRepository, PostgresFavoriteRepository, PostgresPowerRepository,
-    PostgresRosterRepository, PostgresTeamRepository, PostgresUserRepository, PqcAlgorithm,
-    PqcSigningKeys, PqcTokenService, SuperheroApiClientImpl,
+    PostgresRevokedTokenRepository, PostgresRosterRepository, PostgresTeamRepository,
+    PostgresUserRepository, PqcAlgorithm, PqcSigningKeys, PqcTokenService, SuperheroApiClientImpl,
+    decode_pem_key,
 };
 
 #[derive(Clone)]
@@ -28,7 +28,7 @@ pub struct AppState {
     pub sync_service: SyncService,
 }
 
-pub fn build_state(config: AppConfig, database: Arc<Database>) -> AppResult<AppState> {
+pub async fn build_state(config: AppConfig, database: Arc<Database>) -> AppResult<AppState> {
     let db = database.clone();
 
     let character_repo = Arc::new(PostgresCharacterRepository::new(db.clone()));
@@ -51,6 +51,8 @@ pub fn build_state(config: AppConfig, database: Arc<Database>) -> AppResult<AppS
     );
 
     let token_service = {
+        use std::str::FromStr;
+
         let algorithm = PqcAlgorithm::from_str(&config.auth.pqc_algorithm)
             .expect("PQC algorithm parsing is infallible");
 
@@ -91,7 +93,12 @@ pub fn build_state(config: AppConfig, database: Arc<Database>) -> AppResult<AppS
         )?)
     };
 
-    let auth_service = AuthService::new(user_repo, password_hasher, token_service);
+    let auth_service = AuthService::new(
+        user_repo,
+        password_hasher,
+        token_service,
+        Arc::new(PostgresRevokedTokenRepository::new()),
+    );
     let character_service = CharacterService::new(character_repo.clone());
     let team_service = TeamService::new(team_repo);
     let power_service = PowerService::new(power_repo.clone());

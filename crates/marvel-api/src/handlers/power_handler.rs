@@ -1,199 +1,89 @@
-use std::str::FromStr;
-use std::sync::Arc;
+use laravel::container::Inject;
+use laravel::http::{Created, Json, Query};
+use laravel::routing::Params;
 
-use salvo::http::StatusCode;
-use salvo::prelude::*;
-
-use crate::handlers::error::render_error;
+use crate::handlers::error::{api_error, decode_body};
 use crate::state::AppState;
 
 use marvel_application::{CreatePowerRequest, UpdatePowerRequest};
 use marvel_core::Id;
 
-fn get_state(depot: &Depot, res: &mut Response) -> Option<Arc<AppState>> {
-    depot
-        .get_typed::<Arc<AppState>>()
-        .ok()
-        .cloned()
-        .or_else(|| {
-            res.status_code(StatusCode::INTERNAL_SERVER_ERROR);
-            res.render(Text::Plain("State not available"));
-            None
-        })
+#[laravel::query]
+#[derive(Default)]
+pub struct PowerListQuery {
+    #[serde(default)]
+    page: u64,
+    #[default = 20]
+    limit: u64,
+    category: Option<String>,
 }
 
-#[handler]
-pub async fn list(req: &mut Request, depot: &mut Depot, res: &mut Response) {
-    let state = match get_state(depot, res) {
-        Some(s) => s,
-        None => return,
-    };
+impl PowerListQuery {
+    pub fn page(&self) -> u64 {
+        if self.page > 0 { self.page } else { 1 }
+    }
 
-    let page: u64 = req.query("page").unwrap_or(1);
-    let limit: u64 = req.query("limit").unwrap_or(20);
-    let category: Option<String> = req.query("category");
+    pub fn limit(&self) -> u64 {
+        let limit = if self.limit > 0 { self.limit } else { 20 };
+        limit.min(100)
+    }
+}
 
-    match state
+pub async fn list(
+    state: Inject<AppState>,
+    Query(params): Query<PowerListQuery>,
+) -> Result<Json<serde_json::Value>, laravel::Error> {
+    let response = state
         .power_service
-        .list(page, limit, category.as_deref())
+        .list(params.page(), params.limit(), params.category.as_deref())
         .await
-    {
-        Ok(response) => {
-            res.render(Json(response));
-        }
-        Err(e) => {
-            let (status, body) = render_error(&e);
-            res.status_code(status);
-            res.render(body);
-        }
-    }
+        .map_err(api_error)?;
+    let json = serde_json::to_value(response)?;
+    Ok(Json(json))
 }
 
-#[handler]
-pub async fn get(req: &mut Request, depot: &mut Depot, res: &mut Response) {
-    let state = match get_state(depot, res) {
-        Some(s) => s,
-        None => return,
-    };
-
-    let id_str: String = match req.param("id") {
-        Some(id) => id,
-        None => {
-            res.status_code(StatusCode::BAD_REQUEST);
-            res.render(Text::Plain("Missing id parameter"));
-            return;
-        }
-    };
-
-    let id = match Id::from_str(&id_str) {
-        Ok(id) => id,
-        Err(_) => {
-            res.status_code(StatusCode::BAD_REQUEST);
-            res.render(Text::Plain("Invalid id parameter"));
-            return;
-        }
-    };
-
-    match state.power_service.get_by_id(&id).await {
-        Ok(response) => {
-            res.render(Json(response));
-        }
-        Err(e) => {
-            let (status, body) = render_error(&e);
-            res.status_code(status);
-            res.render(body);
-        }
-    }
+pub async fn get(
+    state: Inject<AppState>,
+    Params(id): Params<Id>,
+) -> Result<Json<serde_json::Value>, laravel::Error> {
+    let response = state
+        .power_service
+        .get_by_id(&id)
+        .await
+        .map_err(api_error)?;
+    let json = serde_json::to_value(response)?;
+    Ok(Json(json))
 }
 
-#[handler]
-pub async fn create(req: &mut Request, depot: &mut Depot, res: &mut Response) {
-    let state = match get_state(depot, res) {
-        Some(s) => s,
-        None => return,
-    };
-
-    let req_dto: CreatePowerRequest = match req.parse_json().await {
-        Ok(v) => v,
-        Err(e) => {
-            res.status_code(StatusCode::BAD_REQUEST);
-            res.render(Text::Plain(format!("Invalid request: {}", e)));
-            return;
-        }
-    };
-
-    match state.power_service.create(&req_dto).await {
-        Ok(response) => {
-            res.status_code(StatusCode::CREATED);
-            res.render(Json(response));
-        }
-        Err(e) => {
-            let (status, body) = render_error(&e);
-            res.status_code(status);
-            res.render(body);
-        }
-    }
+pub async fn create(
+    state: Inject<AppState>,
+    Json(body): Json<serde_json::Value>,
+) -> Result<Created<serde_json::Value>, laravel::Error> {
+    let req: CreatePowerRequest = decode_body(body)?;
+    let response = state.power_service.create(&req).await.map_err(api_error)?;
+    let json = serde_json::to_value(response)?;
+    Ok(Created(json))
 }
 
-#[handler]
-pub async fn update(req: &mut Request, depot: &mut Depot, res: &mut Response) {
-    let state = match get_state(depot, res) {
-        Some(s) => s,
-        None => return,
-    };
-
-    let id_str: String = match req.param("id") {
-        Some(id) => id,
-        None => {
-            res.status_code(StatusCode::BAD_REQUEST);
-            res.render(Text::Plain("Missing id parameter"));
-            return;
-        }
-    };
-
-    let id = match Id::from_str(&id_str) {
-        Ok(id) => id,
-        Err(_) => {
-            res.status_code(StatusCode::BAD_REQUEST);
-            res.render(Text::Plain("Invalid id parameter"));
-            return;
-        }
-    };
-
-    let req_dto: UpdatePowerRequest = match req.parse_json().await {
-        Ok(v) => v,
-        Err(e) => {
-            res.status_code(StatusCode::BAD_REQUEST);
-            res.render(Text::Plain(format!("Invalid request: {}", e)));
-            return;
-        }
-    };
-
-    match state.power_service.update(&id, &req_dto).await {
-        Ok(response) => {
-            res.render(Json(response));
-        }
-        Err(e) => {
-            let (status, body) = render_error(&e);
-            res.status_code(status);
-            res.render(body);
-        }
-    }
+pub async fn update(
+    state: Inject<AppState>,
+    Params(id): Params<Id>,
+    Json(body): Json<serde_json::Value>,
+) -> Result<Json<serde_json::Value>, laravel::Error> {
+    let req: UpdatePowerRequest = decode_body(body)?;
+    let response = state
+        .power_service
+        .update(&id, &req)
+        .await
+        .map_err(api_error)?;
+    let json = serde_json::to_value(response)?;
+    Ok(Json(json))
 }
 
-#[handler]
-pub async fn delete(req: &mut Request, depot: &mut Depot, res: &mut Response) {
-    let state = match get_state(depot, res) {
-        Some(s) => s,
-        None => return,
-    };
-
-    let id_str: String = match req.param("id") {
-        Some(id) => id,
-        None => {
-            res.status_code(StatusCode::BAD_REQUEST);
-            res.render(Text::Plain("Missing id parameter"));
-            return;
-        }
-    };
-
-    let id = match Id::from_str(&id_str) {
-        Ok(id) => id,
-        Err(_) => {
-            res.status_code(StatusCode::BAD_REQUEST);
-            res.render(Text::Plain("Invalid id parameter"));
-            return;
-        }
-    };
-
-    match state.power_service.delete(&id).await {
-        Ok(_) => {
-            res.render(Json(serde_json::json!({ "deleted": true })));
-        }
-        Err(e) => {
-            let (status, body) = render_error(&e);
-            res.status_code(status);
-            res.render(body);
-        }
-    }
+pub async fn delete(
+    state: Inject<AppState>,
+    Params(id): Params<Id>,
+) -> Result<Json<serde_json::Value>, laravel::Error> {
+    state.power_service.delete(&id).await.map_err(api_error)?;
+    Ok(Json(serde_json::json!({ "deleted": true })))
 }

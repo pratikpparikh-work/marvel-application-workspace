@@ -1,20 +1,36 @@
 use dioxus::prelude::*;
 use dioxus_router::root_router;
 
-use crate::api::types::{CharacterResponse, CreateCharacterRequest};
+use crate::api::types::{
+    CharacterResponse, CharacterSummary, CreateCharacterRequest, UpdateCharacterRequest,
+};
 use crate::app::Route;
+use crate::components::character::actions::{FavoriteButton, RosterPicker};
 use crate::components::character::form::CharacterForm;
-use crate::components::common::toast::{ToastStore, ToastType};
-use crate::components::common::{EmptyState, Modal, Skeleton};
-use crate::hooks::use_api_client;
-use crate::hooks::use_auth;
+use crate::components::common::{notify, CharacterAvatar, EmptyState, Modal, ToastType};
+use crate::hooks::{use_api_client, use_auth};
+use crate::stores::library_store::use_library;
+use crate::util::{
+    alignment_class, alignment_label, is_stat_power, stat_value, status_class, status_label,
+};
 
 #[derive(Props, Clone, PartialEq)]
 pub struct CharacterDetailProps {
     pub id: String,
 }
 
-#[allow(clippy::clone_on_copy)]
+#[derive(Clone, PartialEq)]
+struct Stat {
+    name: String,
+    value: u8,
+}
+
+fn go(route: Route) {
+    if let Some(r) = root_router() {
+        let _ = r.push(route);
+    }
+}
+
 #[component]
 pub fn CharacterDetail(props: CharacterDetailProps) -> Element {
     let auth = use_auth();
@@ -23,250 +39,305 @@ pub fn CharacterDetail(props: CharacterDetailProps) -> Element {
         .map(|a| a.store.read().is_authenticated())
         .unwrap_or(false)
     {
-        if let Some(r) = root_router() {
-            let _ = r.push(Route::Login {});
-        }
-        return rsx! { div { class: "text-center mt-4", "Redirecting to login..." } };
+        go(Route::Login {});
+        return rsx! { div { class: "detail-skeleton" } };
     }
 
-    let id = props.id.clone();
-    let api_client = use_api_client();
-    let toast_store = try_use_context::<Signal<ToastStore>>();
+    let api = use_api_client();
+    let library = use_library();
+    let mut id_sig = use_signal(|| props.id.clone());
+    if *id_sig.peek() != props.id {
+        id_sig.set(props.id.clone());
+    }
+    let mut reload = use_signal(|| 0u32);
+    let mut editing = use_signal(|| false);
 
-    let character = use_signal(|| None::<CharacterResponse>);
-    let loading = use_signal(|| true);
-    let error = use_signal(|| None::<String>);
-    let mut show_edit_modal = use_signal(|| false);
-    let mut show_delete_modal = use_signal(|| false);
+    let character = use_resource(move || {
+        let client = api.map(|a| a.read().clone());
+        let id = id_sig.read().clone();
+        let _ = *reload.read();
+        async move {
+            match client {
+                Some(c) => c.get_character(&id).await,
+                None => Err("Not signed in".to_string()),
+            }
+        }
+    });
 
-    let client = api_client.as_ref().map(|c| c.read().clone());
-
-    {
-        let cid = id.clone();
-        let c = client.clone();
-        let loading = loading.clone();
-        let character = character.clone();
-        let error = error.clone();
-        use_effect(move || {
-            let cid = cid.clone();
-            let c = c.clone();
-            let mut loading = loading.clone();
-            let mut character = character.clone();
-            let mut error = error.clone();
-            spawn(async move {
-                if let Some(api) = c {
-                    match api.get_character(&cid).await {
-                        Ok(result) => {
-                            character.set(Some(result));
-                            error.set(None);
-                        }
-                        Err(e) => {
-                            error.set(Some(e));
-                        }
+    let stats = use_resource(move || {
+        let client = api.map(|a| a.read().clone());
+        let powers = match &*character.read() {
+            Some(Ok(c)) => c.powers.clone(),
+            _ => Vec::new(),
+        };
+        async move {
+            let mut out = Vec::new();
+            let Some(client) = client else {
+                return out;
+            };
+            for p in powers.into_iter().filter(|p| is_stat_power(&p.name)) {
+                if let Ok(full) = client.get_power(&p.id).await {
+                    if let Some(value) = stat_value(full.description.as_deref()) {
+                        out.push(Stat {
+                            name: p.name.clone(),
+                            value,
+                        });
                     }
                 }
-                loading.set(false);
-            });
+            }
+            out
+        }
+    });
+
+    let state = character.read().clone();
+    let c: CharacterResponse = match state {
+        None => {
+            return rsx! {
+                section {
+                    class: "page detail",
+                    div { class: "hero-banner is-loading" }
+                    div { class: "detail-body",
+                        div { class: "skeleton-text" }
+                        div { class: "skeleton-text skeleton-text-short" }
+                    }
+                }
+            }
+        }
+        Some(Err(err)) => {
+            return rsx! {
+                section {
+                    class: "page detail",
+                    EmptyState {
+                        icon: "⚠".to_string(),
+                        title: "Couldn't load this character".to_string(),
+                        message: err,
+                        action_label: Some("Back to characters".to_string()),
+                        on_action: move |_| go(Route::CharacterList {}),
+                    }
+                }
+            }
+        }
+        Some(Ok(c)) => c,
+    };
+
+    let summary = CharacterSummary::from(c.clone());
+    let rosters = library.map(|l| l.rosters_with(&c.id)).unwrap_or_default();
+    let stat_list = stats.read().clone();
+    let stats_loading = stat_list.is_none();
+    let stat_list = stat_list.unwrap_or_default();
+    let stat_names: Vec<String> = stat_list.iter().map(|s| s.name.clone()).collect();
+    let other_powers: Vec<_> = c
+        .powers
+        .iter()
+        .filter(|p| {
+            if stats_loading {
+                !is_stat_power(&p.name)
+            } else {
+                !stat_names.contains(&p.name)
+            }
+        })
+        .cloned()
+        .collect();
+    let has_stat_powers = c.powers.iter().any(|p| is_stat_power(&p.name))
+        && (stats_loading || !stat_list.is_empty());
+    let banner_style = c
+        .image_url
+        .as_ref()
+        .map(|u| format!("background-image: url('{}')", u.replace('\'', "%27")))
+        .unwrap_or_default();
+    let align_chip = alignment_class(&c.alignment);
+    let align_label = alignment_label(&c.alignment);
+    let st_chip = status_class(&c.status);
+    let st_label = status_label(&c.status);
+    let del_id = c.id.clone();
+    let del_alias = c.alias.clone();
+    let edit_id = c.id.clone();
+
+    let on_update = move |req: CreateCharacterRequest| {
+        let Some(client) = api.map(|a| a.read().clone()) else {
+            return;
+        };
+        let id = edit_id.clone();
+        spawn(async move {
+            let update = UpdateCharacterRequest {
+                alias: req.alias,
+                real_name: req.real_name,
+                description: req.description,
+                alignment: req.alignment,
+                status: req.status,
+                affiliation_id: req.affiliation_id,
+                power_ids: req.power_ids,
+            };
+            match client.update_character(&id, &update).await {
+                Ok(updated) => {
+                    notify(format!("Saved {}", updated.alias), ToastType::Success);
+                    editing.set(false);
+                    reload.with_mut(|n| *n += 1);
+                }
+                Err(e) => notify(format!("Couldn't save: {e}"), ToastType::Error),
+            }
         });
-    }
-
-    let on_form_submit = {
-        let client = api_client.as_ref().map(|c| c.read().clone());
-        let toast = toast_store.clone();
-        move |req: CreateCharacterRequest| {
-            let c = client.clone();
-            let t = toast.clone();
-            spawn(async move {
-                if let Some(api) = c {
-                    match api.create_character(&req).await {
-                        Ok(_) => {
-                            if let Some(mut t) = t.clone() {
-                                t.with_mut(|s| {
-                                    s.add(
-                                        "Character created!".to_string(),
-                                        ToastType::Success,
-                                        Some(3000),
-                                    )
-                                });
-                            }
-                        }
-                        Err(e) => {
-                            if let Some(mut t) = t.clone() {
-                                t.with_mut(|s| {
-                                    s.add(
-                                        format!("Create failed: {}", e),
-                                        ToastType::Error,
-                                        Some(5000),
-                                    )
-                                });
-                            }
-                        }
-                    }
-                }
-            });
-        }
     };
-
-    let delete_character = {
-        let client = api_client.as_ref().map(|c| c.read().clone());
-        let toast = toast_store.clone();
-        let cid = id.clone();
-        move |_: MouseEvent| {
-            let c = client.clone();
-            let t = toast.clone();
-            let cid = cid.clone();
-            spawn(async move {
-                if let Some(api) = c {
-                    match api.delete_character(&cid).await {
-                        Ok(_) => {
-                            if let Some(mut t) = t.clone() {
-                                t.with_mut(|s| {
-                                    s.add(
-                                        "Character deleted".to_string(),
-                                        ToastType::Success,
-                                        Some(3000),
-                                    )
-                                });
-                            }
-                            if let Some(r) = root_router() {
-                                let _ = r.push(Route::CharacterList {});
-                            }
-                        }
-                        Err(e) => {
-                            if let Some(mut t) = t.clone() {
-                                t.with_mut(|s| {
-                                    s.add(
-                                        format!("Delete failed: {}", e),
-                                        ToastType::Error,
-                                        Some(5000),
-                                    )
-                                });
-                            }
-                        }
-                    }
-                }
-            });
-        }
-    };
-
-    let c_data = character.read().clone();
-    let alignment_class = c_data
-        .as_ref()
-        .map(|c| match c.alignment.as_str() {
-            "hero" => "badge-hero",
-            "villain" => "badge-villain",
-            "anti_hero" | "antihero" | "anti-hero" => "badge-anti-hero",
-            _ => "badge",
-        })
-        .unwrap_or("badge");
-    let status_class = c_data
-        .as_ref()
-        .map(|c| match c.status.as_str() {
-            "active" => "badge-status-active",
-            "retired" => "badge-status-retired",
-            "deceased" => "badge-status-deceased",
-            _ => "badge",
-        })
-        .unwrap_or("badge");
 
     rsx! {
-        div {
-            class: "character-detail",
-            if *loading.read() {
+        section {
+            class: "page detail",
+            div {
+                class: "hero-banner",
+                div { class: "hero-banner-bg", style: "{banner_style}" }
+                div { class: "hero-banner-shade" }
+                button {
+                    class: "btn btn-ghost back-link",
+                    onclick: move |_| go(Route::CharacterList {}),
+                    "← Characters"
+                }
                 div {
-                    class: "card",
+                    class: "hero-banner-content",
                     div {
-                        class: "card-body",
-                        Skeleton { class: "skeleton-text".to_string() }
-                        Skeleton { class: "skeleton-text".to_string() }
-                        Skeleton { class: "skeleton-text".to_string() }
+                        class: "hero-portrait",
+                        CharacterAvatar {
+                            image_url: c.image_url.clone(),
+                            alias: c.alias.clone(),
+                            size: "portrait".to_string(),
+                        }
                     }
-                }
-            } else if let Some(err) = error.read().as_ref() {
-                EmptyState {
-                    title: "Error Loading Character".to_string(),
-                    message: err.clone(),
-                    action_label: None,
-                    on_action: move |_| {},
-                }
-            } else if let Some(c) = character.read().as_ref() {
-                div {
-                    class: "card",
                     div {
-                        class: "card-header",
-                        h2 { "{c.alias}" }
+                        class: "hero-heading",
                         div {
-                            class: "flex gap-2",
-                            span { class: "badge {alignment_class}", "{c.alignment}" }
-                            span { class: "badge {status_class}", "{c.status}" }
+                            class: "chip-row",
+                            span { class: "chip {align_chip}", "{align_label}" }
+                            span { class: "chip {st_chip}", "{st_label}" }
+                        }
+                        h1 { class: "hero-title", "{c.alias}" }
+                        p { class: "hero-subtitle", "{c.real_name}" }
+                        div {
+                            class: "hero-actions",
+                            FavoriteButton { character: summary.clone(), with_label: true }
+                            RosterPicker { character: summary.clone(), with_label: true }
+                            button {
+                                class: "btn btn-secondary",
+                                onclick: move |_| editing.set(true),
+                                "✎ Edit"
+                            }
+                            button {
+                                class: "btn btn-ghost btn-danger-text",
+                                onclick: move |_| {
+                                    if let Some(l) = library {
+                                        l.delete_character(del_id.clone(), del_alias.clone());
+                                    }
+                                    go(Route::CharacterList {});
+                                },
+                                "Delete"
+                            }
                         }
                     }
+                }
+            }
+            div {
+                class: "detail-grid",
+                div {
+                    class: "detail-main",
                     div {
-                        class: "card-body",
-                        p { class: "text-muted", "Real Name: {c.real_name}" }
-                        if let Some(desc) = &c.description {
-                            p { "{desc}" }
+                        class: "panel",
+                        h2 { class: "panel-title", "About" }
+                        if let Some(desc) = c.description.as_ref().filter(|d| !d.trim().is_empty()) {
+                            p { class: "prose", "{desc}" }
+                        } else {
+                            p { class: "text-muted", "No biography yet. Use Edit to add one." }
                         }
-                        if let Some(aff) = &c.affiliation {
-                            p { "Affiliation: {aff.name}" }
+                        dl {
+                            class: "facts",
+                            div { dt { "Real name" } dd { "{c.real_name}" } }
+                            div { dt { "Appearances" } dd { "{c.appearances_count}" } }
+                            div { dt { "Powers" } dd { "{c.powers.len()}" } }
                         }
-                        p { "Appearances: {c.appearances_count}" }
-                        if !c.powers.is_empty() {
-                            div {
-                                class: "mt-3",
-                                h3 { "Powers" }
-                                ul {
-                                    {c.powers.iter().map(|p| rsx! {
-                                        li { key: "{p.id}", "{p.name} ({p.category})" }
-                                    })}
+                    }
+                    if has_stat_powers {
+                        div {
+                            class: "panel",
+                            h2 { class: "panel-title", "Power stats" }
+                            if stats_loading {
+                                div { class: "skeleton-text" }
+                                div { class: "skeleton-text" }
+                            } else {
+                                div {
+                                    class: "stat-bars",
+                                    for s in stat_list {
+                                        div {
+                                            key: "{s.name}",
+                                            class: "stat-row",
+                                            span { class: "stat-name", "{s.name}" }
+                                            div {
+                                                class: "stat-track",
+                                                div {
+                                                    class: "stat-fill stat-{s.name.to_lowercase()}",
+                                                    style: "width: {s.value}%",
+                                                }
+                                            }
+                                            span { class: "stat-value", "{s.value}" }
+                                        }
+                                    }
                                 }
                             }
                         }
                     }
-                    div {
-                        class: "card-footer",
-                        button {
-                            class: "btn btn-secondary",
-                            onclick: move |_| show_edit_modal.set(true),
-                            "Edit",
+                    if !other_powers.is_empty() {
+                        div {
+                            class: "panel",
+                            h2 { class: "panel-title", "Abilities" }
+                            div {
+                                class: "chip-row",
+                                for p in other_powers {
+                                    span { key: "{p.id}", class: "chip chip-power", title: "{p.category}", "{p.name}" }
+                                }
+                            }
                         }
-                        button {
-                            class: "btn btn-danger",
-                            onclick: move |_| show_delete_modal.set(true),
-                            "Delete",
+                    }
+                }
+                aside {
+                    class: "detail-side",
+                    div {
+                        class: "panel",
+                        h2 { class: "panel-title", "Team" }
+                        if let Some(team) = c.affiliation.clone() {
+                            button {
+                                class: "chip chip-link",
+                                onclick: move |_| go(Route::TeamDetail { id: team.id.clone() }),
+                                "⚑ {team.name}"
+                            }
+                        } else {
+                            p { class: "text-muted", "Unaffiliated" }
+                        }
+                    }
+                    div {
+                        class: "panel",
+                        h2 { class: "panel-title", "In your rosters" }
+                        if rosters.is_empty() {
+                            p { class: "text-muted", "Not in any roster yet. Use + Add to roster above." }
+                        } else {
+                            div {
+                                class: "chip-row",
+                                for r in rosters {
+                                    button {
+                                        key: "{r.id}",
+                                        class: "chip chip-link",
+                                        onclick: move |_| go(Route::RosterDetail { id: r.id.clone() }),
+                                        "☰ {r.name}"
+                                    }
+                                }
+                            }
                         }
                     }
                 }
             }
             Modal {
-                title: "Edit Character".to_string(),
-                show: *show_edit_modal.read(),
-                on_close: move |_| show_edit_modal.set(false),
+                title: format!("Edit {}", c.alias),
+                show: *editing.read(),
+                on_close: move |_| editing.set(false),
                 CharacterForm {
-                    initial_data: character.read().clone(),
-                    on_submit: on_form_submit,
-                    on_cancel: move |_| show_edit_modal.set(false),
-                }
-            }
-            Modal {
-                title: "Confirm Delete".to_string(),
-                show: *show_delete_modal.read(),
-                on_close: move |_| show_delete_modal.set(false),
-                div {
-                    p { "Are you sure you want to delete this character?" }
-                    div {
-                        class: "flex gap-2 mt-3",
-                        button {
-                            class: "btn btn-secondary",
-                            onclick: move |_| show_delete_modal.set(false),
-                            "Cancel",
-                        }
-                        button {
-                            class: "btn btn-danger",
-                            onclick: delete_character,
-                            "Delete",
-                        }
-                    }
+                    initial_data: Some(c.clone()),
+                    on_submit: on_update,
+                    on_cancel: move |_| editing.set(false),
                 }
             }
         }

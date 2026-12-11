@@ -7,7 +7,7 @@ use crate::dtos::{
     LoginRequest, LoginResponse, RefreshRequest, RefreshResponse, RegisterRequest,
     RegisterResponse, UserSummary,
 };
-use crate::traits::{PasswordHasher, TokenService, UserRepository};
+use crate::traits::{PasswordHasher, RevokedTokenRepository, TokenService, UserRepository};
 use crate::validation::{validate_email, validate_password};
 
 #[derive(Clone)]
@@ -15,6 +15,7 @@ pub struct AuthService {
     user_repo: Arc<dyn UserRepository>,
     password_hasher: Arc<dyn PasswordHasher>,
     token_service: Arc<dyn TokenService>,
+    revoked_tokens: Arc<dyn RevokedTokenRepository>,
 }
 
 impl AuthService {
@@ -22,11 +23,13 @@ impl AuthService {
         user_repo: Arc<dyn UserRepository>,
         password_hasher: Arc<dyn PasswordHasher>,
         token_service: Arc<dyn TokenService>,
+        revoked_tokens: Arc<dyn RevokedTokenRepository>,
     ) -> Self {
         Self {
             user_repo,
             password_hasher,
             token_service,
+            revoked_tokens,
         }
     }
 
@@ -46,7 +49,7 @@ impl AuthService {
 
         let email =
             marvel_domain::value_objects::Email::new(&req.email).map_err(AppError::validation)?;
-        let role = req.role.unwrap_or_default();
+        let role = marvel_domain::enums::Role::User;
         let password_hash = self
             .password_hasher
             .hash(&req.password)
@@ -115,6 +118,7 @@ impl AuthService {
             .token_service
             .validate_refresh_token(&req.refresh_token)
             .map_err(|e| AppError::unauthorized(e.to_string()))?;
+        self.ensure_not_revoked(&req.refresh_token).await?;
 
         let user = self
             .user_repo
@@ -143,6 +147,7 @@ impl AuthService {
             .token_service
             .validate_access_token(token)
             .map_err(|e| AppError::unauthorized(e.to_string()))?;
+        self.ensure_not_revoked(token).await?;
 
         let user_id = Id::from_str(&claims.sub).unwrap_or(Id::nil());
         let user = self
@@ -155,10 +160,48 @@ impl AuthService {
         Ok(UserSummary::from(user))
     }
 
-    pub async fn logout(&self, token: &str) -> AppResult<()> {
+    pub async fn logout(&self, token: &str, refresh_token: Option<&str>) -> AppResult<()> {
+        let claims = self
+            .token_service
+            .validate_access_token(token)
+            .map_err(|e| AppError::unauthorized(e.to_string()))?;
+        self.ensure_not_revoked(token).await?;
+        self.revoke(token, claims.exp).await?;
+
+        if let Some(refresh) = refresh_token.filter(|t| !t.is_empty()) {
+            let refresh_claims = self
+                .token_service
+                .validate_refresh_token(refresh)
+                .map_err(|e| AppError::unauthorized(e.to_string()))?;
+            if refresh_claims.sub != claims.sub {
+                return Err(AppError::unauthorized(
+                    "refresh token belongs to another user",
+                ));
+            }
+            self.revoke(refresh, refresh_claims.exp).await?;
+        }
+        Ok(())
+    }
+
+    async fn revoke(&self, token: &str, exp: usize) -> AppResult<()> {
         self.token_service
             .revoke_token(token)
             .map_err(|e| AppError::auth(e.to_string()))?;
+        self.revoked_tokens
+            .revoke(token, exp as i64)
+            .await
+            .map_err(|e| AppError::database(e.to_string()))
+    }
+
+    async fn ensure_not_revoked(&self, token: &str) -> AppResult<()> {
+        let revoked = self
+            .revoked_tokens
+            .is_revoked(token)
+            .await
+            .map_err(|e| AppError::database(e.to_string()))?;
+        if revoked {
+            return Err(AppError::unauthorized("token has been revoked"));
+        }
         Ok(())
     }
 }

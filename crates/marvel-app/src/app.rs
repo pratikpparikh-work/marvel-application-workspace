@@ -5,14 +5,15 @@ use manganis::{Asset, AssetOptions};
 
 use crate::components::auth::{Login, Register};
 use crate::components::character::{CharacterDetail, CharacterList};
-use crate::components::common::ToastProvider;
+use crate::components::common::{ToastProvider, ToastViewport};
 use crate::components::favorite::FavoriteList;
 use crate::components::home::HomePage;
 use crate::components::layout::MainLayout;
 use crate::components::power::PowerList;
 use crate::components::roster::{RosterDetail, RosterList};
-use crate::components::team::TeamList;
+use crate::components::team::{TeamDetail, TeamList};
 use crate::stores::auth_store::AuthStoreProvider;
+use crate::stores::library_store::LibraryProvider;
 use crate::stores::ui_store::UIStoreProvider;
 
 #[allow(unreachable_code)]
@@ -31,6 +32,8 @@ pub enum Route {
     CharacterDetail { id: String },
     #[route("/teams")]
     TeamList {},
+    #[route("/teams/:id")]
+    TeamDetail { id: String },
     #[route("/powers")]
     PowerList {},
     #[route("/favorites")]
@@ -58,7 +61,10 @@ pub fn App() -> Element {
         UIStoreProvider {
             AuthStoreProvider {
                 ToastProvider {
-                    Router::<Route> {}
+                    LibraryProvider {
+                        Router::<Route> {}
+                        ToastViewport {}
+                    }
                 }
             }
         }

@@ -1,10 +1,8 @@
 use std::collections::HashMap;
-use std::sync::Arc;
+use std::sync::{Arc, LazyLock};
 use std::time::{Duration, Instant};
 
-use salvo::http::header::HeaderValue;
-use salvo::http::StatusCode;
-use salvo::prelude::*;
+use laravel::http::{Next, Request, Response};
 
 struct ClientState {
     count: u64,
@@ -51,34 +49,30 @@ impl RateLimitMiddleware {
     }
 }
 
-#[handler]
-impl RateLimitMiddleware {
-    async fn handle(
-        &self,
-        req: &mut Request,
-        depot: &mut Depot,
-        res: &mut Response,
-        ctrl: &mut FlowCtrl,
-    ) {
-        let client_id = req
-            .headers()
-            .get("X-Forwarded-For")
-            .and_then(|h| h.to_str().ok())
-            .and_then(|s| s.split(',').next())
-            .unwrap_or("unknown")
-            .trim()
-            .to_string();
+static LIMITER: LazyLock<RateLimitMiddleware> = LazyLock::new(|| RateLimitMiddleware::new(60, 10));
 
-        if !self.check_rate_limit(&client_id) {
-            res.status_code(StatusCode::TOO_MANY_REQUESTS);
-            res.render(Text::Plain("Rate limit exceeded"));
-            ctrl.skip_rest();
-            return;
+#[laravel::http::middleware]
+pub async fn rate_limit_middleware(request: Request, next: Next) -> laravel::Result<Response> {
+    let client_id = request.ip().to_string();
+
+    if !LIMITER.check_rate_limit(&client_id) {
+        return Err(laravel::abort(429));
+    }
+
+    Ok(next.run(request).await)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn allows_rate_plus_burst_then_blocks() {
+        let limiter = RateLimitMiddleware::new(5, 2);
+        for _ in 0..7 {
+            assert!(limiter.check_rate_limit("client"));
         }
-
-        let limit_value = HeaderValue::from(self.requests_per_minute + self.burst);
-        res.headers_mut().insert("X-RateLimit-Limit", limit_value);
-
-        ctrl.call_next(req, depot, res).await;
+        assert!(!limiter.check_rate_limit("client"));
+        assert!(limiter.check_rate_limit("other"));
     }
 }

@@ -29,6 +29,10 @@ services:
       MARVEL_ENV: development
       MARVEL_EXTERNAL__SUPERHERO_API_TOKEN: f48f77abf5334bd00dadb23dc5e513be
       SUPERHERO_API_TOKEN: f48f77abf5334bd00dadb23dc5e513be
+      APP_KEY: base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+      APP_URL: http://localhost:8080
+      APP_HOST: 0.0.0.0
+      APP_PORT: 8080
     depends_on:
       postgres:
         condition: service_healthy

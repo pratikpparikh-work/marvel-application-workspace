@@ -23,6 +23,10 @@ pub enum RepositoryError {
 #[async_trait]
 pub trait CharacterRepository: Send + Sync {
     async fn find_by_id(&self, id: &Id) -> Result<Option<Character>, RepositoryError>;
+    async fn find_by_external_id(
+        &self,
+        external_id: &str,
+    ) -> Result<Option<Character>, RepositoryError>;
     async fn find_all(
         &self,
         page: u64,
@@ -162,4 +166,10 @@ pub trait RosterRepository: Send + Sync {
         &self,
         roster_id: &Id,
     ) -> Result<Vec<RosterCharacter>, RepositoryError>;
+}
+
+#[async_trait]
+pub trait RevokedTokenRepository: Send + Sync {
+    async fn revoke(&self, token: &str, expires_at: i64) -> Result<(), RepositoryError>;
+    async fn is_revoked(&self, token: &str) -> Result<bool, RepositoryError>;
 }

@@ -9,7 +9,6 @@ description = "Domain layer: entities, value objects, enums for the Marvel chara
 [dependencies]
 marvel-core = { path = "../marvel-core" }
 serde.workspace = true
-uuid.workspace = true
 chrono.workspace = true
 
 [dev-dependencies]

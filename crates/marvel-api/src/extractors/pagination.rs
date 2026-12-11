@@ -1,18 +1,24 @@
-use serde::Deserialize;
-
-#[derive(Debug, Deserialize, Default)]
-pub struct PaginationParams {
-    pub page: Option<u64>,
-    pub limit: Option<u64>,
+#[laravel::query]
+#[derive(Debug, Default)]
+pub struct CharacterListQuery {
+    #[serde(default)]
+    pub page: u64,
+    #[default = 20]
+    pub limit: u64,
+    pub team_id: Option<String>,
+    pub power_id: Option<String>,
+    pub alignment: Option<String>,
+    pub media_type: Option<String>,
+    pub search: Option<String>,
 }
 
-impl PaginationParams {
+impl CharacterListQuery {
     pub fn page(&self) -> u64 {
-        self.page.filter(|&p| p > 0).unwrap_or(1)
+        if self.page > 0 { self.page } else { 1 }
     }
 
     pub fn limit(&self) -> u64 {
-        let limit = self.limit.filter(|&l| l > 0).unwrap_or(20);
+        let limit = if self.limit > 0 { self.limit } else { 20 };
         limit.min(100)
     }
 }

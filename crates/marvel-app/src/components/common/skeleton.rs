@@ -26,11 +26,44 @@ pub fn SkeletonText(props: SkeletonTextProps) -> Element {
     rsx! {
         div {
             class: "skeleton-text-container {extra_class}",
-            {lines.iter().map(|i| rsx! {
-                div { key: "{i}", class: "skeleton skeleton-text mb-2" }
-            })}
+            for i in lines {
+                div { key: "{i}", class: "skeleton skeleton-text" }
+            }
             if props.lines > 0 {
                 div { class: "skeleton skeleton-text-short" }
+            }
+        }
+    }
+}
+
+#[derive(Props, Clone, PartialEq)]
+pub struct SkeletonGridProps {
+    #[props(default = 8)]
+    pub count: usize,
+    #[props(default = "portrait".to_string())]
+    pub variant: String,
+}
+
+#[component]
+pub fn SkeletonGrid(props: SkeletonGridProps) -> Element {
+    let items: Vec<usize> = (0..props.count).collect();
+    let grid = if props.variant == "portrait" {
+        "gallery"
+    } else {
+        "tile-grid"
+    };
+    rsx! {
+        div {
+            class: "{grid}",
+            aria_busy: "true",
+            for i in items {
+                div {
+                    key: "{i}",
+                    class: "skeleton-card skeleton-{props.variant}",
+                    div { class: "skeleton skeleton-media" }
+                    div { class: "skeleton skeleton-text" }
+                    div { class: "skeleton skeleton-text-short" }
+                }
             }
         }
     }

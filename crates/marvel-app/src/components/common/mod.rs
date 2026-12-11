@@ -1,3 +1,4 @@
+pub mod avatar;
 pub mod button;
 pub mod collapsible;
 pub mod empty_state;
@@ -11,6 +12,7 @@ pub mod tab_bar;
 pub mod theme_switcher;
 pub mod toast;
 
+pub use avatar::CharacterAvatar;
 pub use button::Button;
 pub use collapsible::Collapsible;
 pub use empty_state::EmptyState;
@@ -18,8 +20,8 @@ pub use input::InputField;
 pub use modal::Modal;
 pub use pagination::Pagination;
 pub use require_auth::RequireAuth;
-pub use skeleton::{Skeleton, SkeletonText};
+pub use skeleton::{Skeleton, SkeletonGrid, SkeletonText};
 pub use spinner::Spinner;
 pub use tab_bar::{Tab, TabBar};
 pub use theme_switcher::ThemeSwitcher;
-pub use toast::{use_toast, ToastProvider, ToastStore, ToastType};
+pub use toast::{notify, use_toast, ToastProvider, ToastStore, ToastType, ToastViewport};

@@ -1,7 +1,7 @@
 [package]
 name = "marvel-infrastructure"
 version.workspace = true
-edition.workspace = true
+edition = "2024"
 rust-version.workspace = true
 license.workspace = true
 description = "Data layer: PostgreSQL repositories, Moka cache, Argon2 hashing, JWT service"
@@ -10,8 +10,8 @@ description = "Data layer: PostgreSQL repositories, Moka cache, Argon2 hashing, 
 marvel-core = { path = "../marvel-core" }
 marvel-domain = { path = "../marvel-domain" }
 marvel-application = { path = "../marvel-application" }
-sqlx.workspace = true
-moka.workspace = true
+    laravel-rust.workspace = true
+    moka.workspace = true
 argon2.workspace = true
 jsonwebtoken.workspace = true
 ml-dsa.workspace = true
@@ -19,10 +19,8 @@ slh-dsa.workspace = true
 ml-kem.workspace = true
 uuid.workspace = true
 chrono.workspace = true
-tracing.workspace = true
 config.workspace = true
 dotenvy.workspace = true
-tokio.workspace = true
 async-trait.workspace = true
 dashmap.workspace = true
 serde_json.workspace = true
@@ -30,6 +28,7 @@ rand.workspace = true
 serde = { workspace = true }
 reqwest = { workspace = true, features = ["json"] }
 base64.workspace = true
+sha2 = "0.10"
 
 [features]
 default = ["moka-cache"]

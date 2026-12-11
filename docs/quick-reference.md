@@ -48,7 +48,7 @@ A cheat sheet for common operations, commands, environment variables, and API en
 |---------|-------------|
 | `just migrate` | Run database migrations |
 | `just migrate-test` | Run migrations in test database |
-| `just migrate-revert` | Revert last migration |
+| `just migrate-status` | Show migration status (migrations only run forward) |
 | `just migrate-create name="name"` | Create new migration |
 | `just migrate-reset` | Drop and re-run all migrations |
 

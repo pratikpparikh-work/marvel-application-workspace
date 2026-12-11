@@ -1,64 +1,52 @@
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use sqlx::Row;
+use laravel::db::{col, raw, values};
 
 use marvel_application::{RepositoryError, RosterRepository};
 use marvel_core::{Id, Paginated};
 use marvel_domain::{CustomRoster, RosterCharacter};
 
+use crate::persistence::models::{
+    CharacterModel, RosterCharacterModel, RosterModel, from_chrono, to_chrono,
+};
 use crate::persistence::postgres::Database;
 
 pub struct PostgresRosterRepository {
-    pool: Arc<Database>,
+    _pool: Arc<Database>,
 }
 
 impl PostgresRosterRepository {
     pub fn new(pool: Arc<Database>) -> Self {
-        Self { pool }
+        Self { _pool: pool }
+    }
+
+    fn model_to_roster(model: &RosterModel) -> Result<CustomRoster, RepositoryError> {
+        Ok(CustomRoster::with_id(
+            Id::from_uuid(model.id),
+            Id::from_uuid(model.user_id),
+            model.name.clone(),
+            marvel_core::Timestamp {
+                created_at: to_chrono(model.created_at),
+                updated_at: to_chrono(model.updated_at),
+            },
+        ))
     }
 }
 
 #[async_trait]
 impl RosterRepository for PostgresRosterRepository {
     async fn find_by_id(&self, id: &Id) -> Result<Option<CustomRoster>, RepositoryError> {
-        let row = sqlx::query(
-            r#"
-            SELECT id, user_id, name, created_at, updated_at
-            FROM custom_rosters
-            WHERE id = $1
-            "#,
-        )
-        .bind(id.as_uuid())
-        .fetch_optional(self.pool.pool())
-        .await
-        .map_err(|e| RepositoryError::Database(e.to_string()))?;
+        let row: Option<RosterModel> = laravel::db::connection("default")
+            .map_err(|e| RepositoryError::Database(e.to_string()))?
+            .table("custom_rosters")
+            .filter(col("id").eq(id.as_uuid()))
+            .first()
+            .await
+            .map_err(|e| RepositoryError::Database(e.to_string()))?;
 
         match row {
-            Some(r) => {
-                let created_at: chrono::DateTime<chrono::Utc> = r
-                    .try_get("created_at")
-                    .map_err(|e| RepositoryError::Database(e.to_string()))?;
-                let updated_at: chrono::DateTime<chrono::Utc> = r
-                    .try_get("updated_at")
-                    .map_err(|e| RepositoryError::Database(e.to_string()))?;
-                Ok(Some(CustomRoster::with_id(
-                    Id::from_uuid(
-                        r.try_get("id")
-                            .map_err(|e| RepositoryError::Database(e.to_string()))?,
-                    ),
-                    Id::from_uuid(
-                        r.try_get("user_id")
-                            .map_err(|e| RepositoryError::Database(e.to_string()))?,
-                    ),
-                    r.try_get("name")
-                        .map_err(|e| RepositoryError::Database(e.to_string()))?,
-                    marvel_core::Timestamp {
-                        created_at,
-                        updated_at,
-                    },
-                )))
-            }
+            Some(r) => Ok(Some(Self::model_to_roster(&r)?)),
             None => Ok(None),
         }
     }
@@ -70,101 +58,75 @@ impl RosterRepository for PostgresRosterRepository {
         limit: u64,
     ) -> Result<Paginated<CustomRoster>, RepositoryError> {
         let offset = (page - 1) * limit;
-        let rows = sqlx::query(
-            r#"
-            SELECT id, user_id, name, created_at, updated_at
-            FROM custom_rosters
-            WHERE user_id = $1
-            ORDER BY created_at DESC
-            LIMIT $2 OFFSET $3
-            "#,
-        )
-        .bind(user_id.as_uuid())
-        .bind(limit as i64)
-        .bind(offset as i64)
-        .fetch_all(self.pool.pool())
-        .await
-        .map_err(|e| RepositoryError::Database(e.to_string()))?;
+        let conn = laravel::db::connection("default")
+            .map_err(|e| RepositoryError::Database(e.to_string()))?;
 
-        let total: i64 =
-            sqlx::query_scalar("SELECT COUNT(*) FROM custom_rosters WHERE user_id = $1")
-                .bind(user_id.as_uuid())
-                .fetch_one(self.pool.pool())
-                .await
-                .map_err(|e| RepositoryError::Database(e.to_string()))?;
+        let rows: Vec<RosterModel> = conn
+            .table("custom_rosters")
+            .filter(col("user_id").eq(user_id.as_uuid()))
+            .order_by(col("created_at").desc())
+            .limit(limit)
+            .offset(offset)
+            .get()
+            .await
+            .map_err(|e| RepositoryError::Database(e.to_string()))?;
+
+        let total: u64 = conn
+            .table("custom_rosters")
+            .filter(col("user_id").eq(user_id.as_uuid()))
+            .count()
+            .await
+            .map_err(|e| RepositoryError::Database(e.to_string()))?;
 
         let data: Vec<CustomRoster> = rows
             .iter()
-            .filter_map(|r| {
-                let created_at: chrono::DateTime<chrono::Utc> = r.try_get("created_at").ok()?;
-                let updated_at: chrono::DateTime<chrono::Utc> = r.try_get("updated_at").ok()?;
-                Some(CustomRoster::with_id(
-                    Id::from_uuid(r.try_get("id").ok()?),
-                    Id::from_uuid(r.try_get("user_id").ok()?),
-                    r.try_get("name").ok()?,
-                    marvel_core::Timestamp {
-                        created_at,
-                        updated_at,
-                    },
-                ))
-            })
+            .filter_map(|r| Self::model_to_roster(r).ok())
             .collect();
 
-        Ok(Paginated::new(data, page, limit, total as u64))
+        Ok(Paginated::new(data, page, limit, total))
     }
 
     async fn save(&self, roster: &CustomRoster) -> Result<CustomRoster, RepositoryError> {
-        let saved = sqlx::query(
-            r#"
-            INSERT INTO custom_rosters (id, user_id, name, created_at, updated_at)
-            VALUES ($1, $2, $3, $4, $5)
-            ON CONFLICT (id) DO UPDATE SET
-                name = EXCLUDED.name,
-                updated_at = EXCLUDED.updated_at
-            RETURNING id, user_id, name, created_at, updated_at
-            "#,
-        )
-        .bind(roster.id.as_uuid())
-        .bind(roster.user_id.as_uuid())
-        .bind(&roster.name)
-        .bind(roster.timestamps.created_at)
-        .bind(roster.timestamps.updated_at)
-        .fetch_one(self.pool.pool())
-        .await
-        .map_err(|e| RepositoryError::Database(e.to_string()))?;
-
-        let created_at: chrono::DateTime<chrono::Utc> = saved
-            .try_get("created_at")
-            .map_err(|e| RepositoryError::Database(e.to_string()))?;
-        let updated_at: chrono::DateTime<chrono::Utc> = saved
-            .try_get("updated_at")
+        let conn = laravel::db::connection("default")
             .map_err(|e| RepositoryError::Database(e.to_string()))?;
 
-        Ok(CustomRoster::with_id(
-            Id::from_uuid(
-                saved
-                    .try_get("id")
-                    .map_err(|e| RepositoryError::Database(e.to_string()))?,
-            ),
-            Id::from_uuid(
-                saved
-                    .try_get("user_id")
-                    .map_err(|e| RepositoryError::Database(e.to_string()))?,
-            ),
-            saved
-                .try_get("name")
-                .map_err(|e| RepositoryError::Database(e.to_string()))?,
-            marvel_core::Timestamp {
-                created_at,
-                updated_at,
-            },
-        ))
+        conn.table("custom_rosters")
+            .upsert(
+                values! {
+                    id: roster.id.as_uuid(),
+                    user_id: roster.user_id.as_uuid(),
+                    name: roster.name.clone(),
+                    created_at: from_chrono(roster.timestamps.created_at),
+                    updated_at: from_chrono(roster.timestamps.updated_at),
+                },
+                ["id"],
+                values! {
+                    name: roster.name.clone(),
+                    updated_at: from_chrono(roster.timestamps.updated_at),
+                },
+            )
+            .await
+            .map_err(|e| RepositoryError::Database(e.to_string()))?;
+
+        let row: RosterModel = conn
+            .table("custom_rosters")
+            .filter(col("id").eq(roster.id.as_uuid()))
+            .first()
+            .await
+            .map_err(|e| RepositoryError::Database(e.to_string()))?
+            .ok_or_else(|| {
+                RepositoryError::Database("failed to retrieve saved roster".to_string())
+            })?;
+
+        Self::model_to_roster(&row)
     }
 
     async fn delete(&self, id: &Id) -> Result<(), RepositoryError> {
-        sqlx::query("DELETE FROM custom_rosters WHERE id = $1")
-            .bind(id.as_uuid())
-            .execute(self.pool.pool())
+        laravel::db::connection("default")
+            .map_err(|e| RepositoryError::Database(e.to_string()))?
+            .table("custom_rosters")
+            .filter(col("id").eq(id.as_uuid()))
+            .delete()
             .await
             .map_err(|e| RepositoryError::Database(e.to_string()))?;
         Ok(())
@@ -175,18 +137,15 @@ impl RosterRepository for PostgresRosterRepository {
         roster_id: &Id,
         character_id: &Id,
     ) -> Result<(), RepositoryError> {
-        sqlx::query(
-            r#"
-            INSERT INTO roster_characters (roster_id, character_id)
-            VALUES ($1, $2)
-            ON CONFLICT DO NOTHING
-            "#,
-        )
-        .bind(roster_id.as_uuid())
-        .bind(character_id.as_uuid())
-        .execute(self.pool.pool())
-        .await
-        .map_err(|e| RepositoryError::Database(e.to_string()))?;
+        laravel::db::connection("default")
+            .map_err(|e| RepositoryError::Database(e.to_string()))?
+            .table("roster_characters")
+            .insert_or_ignore(values! {
+                roster_id: roster_id.as_uuid(),
+                character_id: character_id.as_uuid(),
+            })
+            .await
+            .map_err(|e| RepositoryError::Database(e.to_string()))?;
         Ok(())
     }
 
@@ -195,10 +154,12 @@ impl RosterRepository for PostgresRosterRepository {
         roster_id: &Id,
         character_id: &Id,
     ) -> Result<(), RepositoryError> {
-        sqlx::query("DELETE FROM roster_characters WHERE roster_id = $1 AND character_id = $2")
-            .bind(roster_id.as_uuid())
-            .bind(character_id.as_uuid())
-            .execute(self.pool.pool())
+        laravel::db::connection("default")
+            .map_err(|e| RepositoryError::Database(e.to_string()))?
+            .table("roster_characters")
+            .filter(col("roster_id").eq(roster_id.as_uuid()))
+            .filter(col("character_id").eq(character_id.as_uuid()))
+            .delete()
             .await
             .map_err(|e| RepositoryError::Database(e.to_string()))?;
         Ok(())
@@ -208,53 +169,45 @@ impl RosterRepository for PostgresRosterRepository {
         &self,
         roster_id: &Id,
     ) -> Result<Vec<marvel_domain::Character>, RepositoryError> {
-        let rows = sqlx::query(
-            r#"
-            SELECT c.id, c.alias, c.real_name, c.description, c.alignment, c.status, c.affiliation_id, c.created_at, c.updated_at
-            FROM characters c
-            JOIN roster_characters rc ON c.id = rc.character_id
-            WHERE rc.roster_id = $1
-            "#,
-        )
-        .bind(roster_id.as_uuid())
-        .fetch_all(self.pool.pool())
-        .await
-        .map_err(|e| RepositoryError::Database(e.to_string()))?;
-
         use marvel_domain::enums::{Alignment, Status};
         use marvel_domain::value_objects::{Alias, RealName};
+
+        let rows: Vec<CharacterModel> = laravel::db::connection("default")
+            .map_err(|e| RepositoryError::Database(e.to_string()))?
+            .table("characters")
+            .join(
+                "roster_characters",
+                raw!("characters.id = roster_characters.character_id"),
+            )
+            .filter(col("roster_characters.roster_id").eq(roster_id.as_uuid()))
+            .get()
+            .await
+            .map_err(|e| RepositoryError::Database(e.to_string()))?;
 
         let characters: Vec<marvel_domain::Character> = rows
             .iter()
             .filter_map(|r| {
-                let id: uuid::Uuid = r.try_get("id").ok()?;
-                let alias: String = r.try_get("alias").ok()?;
-                let real_name: String = r.try_get("real_name").ok()?;
-                let description: Option<String> = r.try_get("description").ok()?;
-                let alignment_str: String = r.try_get("alignment").ok()?;
-                let status_str: String = r.try_get("status").ok()?;
-                let affiliation_id: Option<uuid::Uuid> = r.try_get("affiliation_id").ok()?;
-                let created_at: chrono::DateTime<chrono::Utc> = r.try_get("created_at").ok()?;
-                let updated_at: chrono::DateTime<chrono::Utc> = r.try_get("updated_at").ok()?;
+                let alignment: Alignment = r.alignment.parse().ok()?;
+                let status: Status = r.status.parse().ok()?;
+                let alias = Alias::new(r.alias.clone()).ok()?;
+                let real_name = RealName::new(r.real_name.clone()).ok()?;
 
-                let alignment: Alignment = alignment_str.parse().ok()?;
-                let status: Status = status_str.parse().ok()?;
-                let alias = Alias::new(alias).ok()?;
-                let real_name = RealName::new(real_name).ok()?;
-
-                Some(marvel_domain::Character::with_id(
-                    Id::from_uuid(id),
-                    alias,
-                    real_name,
-                    description,
-                    alignment,
-                    status,
-                    affiliation_id.map(Id::from_uuid),
-                    marvel_core::Timestamp {
-                        created_at,
-                        updated_at,
-                    },
-                ))
+                Some(
+                    marvel_domain::Character::with_id(
+                        Id::from_uuid(r.id),
+                        alias,
+                        real_name,
+                        r.description.clone(),
+                        alignment,
+                        status,
+                        r.affiliation_id.map(Id::from_uuid),
+                        marvel_core::Timestamp {
+                            created_at: to_chrono(r.created_at),
+                            updated_at: to_chrono(r.updated_at),
+                        },
+                    )
+                    .with_media(r.image_url.clone(), r.external_id.clone()),
+                )
             })
             .collect();
 
@@ -265,27 +218,18 @@ impl RosterRepository for PostgresRosterRepository {
         &self,
         roster_id: &Id,
     ) -> Result<Vec<RosterCharacter>, RepositoryError> {
-        let rows = sqlx::query(
-            r#"
-            SELECT roster_id, character_id
-            FROM roster_characters
-            WHERE roster_id = $1
-            "#,
-        )
-        .bind(roster_id.as_uuid())
-        .fetch_all(self.pool.pool())
-        .await
-        .map_err(|e| RepositoryError::Database(e.to_string()))?;
+        let rows: Vec<RosterCharacterModel> = laravel::db::connection("default")
+            .map_err(|e| RepositoryError::Database(e.to_string()))?
+            .table("roster_characters")
+            .filter(col("roster_id").eq(roster_id.as_uuid()))
+            .get()
+            .await
+            .map_err(|e| RepositoryError::Database(e.to_string()))?;
 
         let roster_chars: Vec<RosterCharacter> = rows
             .iter()
-            .filter_map(|r| {
-                let roster_id: uuid::Uuid = r.try_get("roster_id").ok()?;
-                let character_id: uuid::Uuid = r.try_get("character_id").ok()?;
-                Some(RosterCharacter::new(
-                    Id::from_uuid(roster_id),
-                    Id::from_uuid(character_id),
-                ))
+            .map(|r| {
+                RosterCharacter::new(Id::from_uuid(r.roster_id), Id::from_uuid(r.character_id))
             })
             .collect();
 

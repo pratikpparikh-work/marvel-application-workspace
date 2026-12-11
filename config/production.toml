@@ -1,6 +1,9 @@
 [server]
 workers = 8
 
+[laravel]
+app_url = "https://api.marvel-app.example.com"
+
 [database]
 pool_size = 20
 

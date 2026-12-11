@@ -124,7 +124,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         Commands::Login { email, password } => {
             commands::login(&api_client, &token_store, email, password).await
         }
-        Commands::Logout => commands::logout(&token_store).await,
+        Commands::Logout => commands::logout(&api_client, &token_store).await,
         Commands::Whoami => commands::whoami(&api_client, &token_store).await,
         Commands::Sync { id } => commands::sync_character(&api_client, &token_store, id).await,
         Commands::Search { query } => {

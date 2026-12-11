@@ -13,6 +13,10 @@ pub struct Character {
     pub alignment: Alignment,
     pub status: Status,
     pub affiliation_id: Option<Id>,
+    #[serde(default)]
+    pub image_url: Option<String>,
+    #[serde(default)]
+    pub external_id: Option<String>,
     pub timestamps: Timestamp,
 }
 
@@ -33,6 +37,8 @@ impl Character {
             alignment,
             status,
             affiliation_id,
+            image_url: None,
+            external_id: None,
             timestamps: Timestamp::now(),
         }
     }
@@ -56,8 +62,21 @@ impl Character {
             alignment,
             status,
             affiliation_id,
+            image_url: None,
+            external_id: None,
             timestamps,
         }
+    }
+
+    pub fn with_media(mut self, image_url: Option<String>, external_id: Option<String>) -> Self {
+        self.image_url = image_url;
+        self.external_id = external_id;
+        self
+    }
+
+    pub fn update_image(&mut self, image_url: Option<String>) {
+        self.image_url = image_url;
+        self.timestamps.touch();
     }
 
     pub fn update_affiliation(&mut self, team_id: Option<Id>) {
@@ -128,6 +147,20 @@ mod tests {
         let mut character = make_character();
         character.update_alignment(Alignment::Villain);
         assert_eq!(character.alignment, Alignment::Villain);
+    }
+
+    #[test]
+    fn test_character_media() {
+        let character = make_character().with_media(
+            Some("https://example.com/a.jpg".to_string()),
+            Some("620".to_string()),
+        );
+        assert_eq!(
+            character.image_url.as_deref(),
+            Some("https://example.com/a.jpg")
+        );
+        assert_eq!(character.external_id.as_deref(), Some("620"));
+        assert!(make_character().image_url.is_none());
     }
 
     #[test]

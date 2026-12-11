@@ -3,6 +3,12 @@ host = "0.0.0.0"
 port = 8080
 workers = 4
 
+[laravel]
+app_key = "base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
+app_url = "http://localhost:8080"
+app_host = "0.0.0.0"
+app_port = 8080
+
 [database]
 url = "postgres://marvel:marvel@localhost/marvel"
 pool_size = 10

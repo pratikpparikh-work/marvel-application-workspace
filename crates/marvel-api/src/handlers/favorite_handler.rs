@@ -1,150 +1,71 @@
-use std::str::FromStr;
-use std::sync::Arc;
-
-use salvo::http::StatusCode;
-use salvo::prelude::*;
+use laravel::container::Inject;
+use laravel::http::{Json, Query};
+use laravel::routing::Params;
 
 use crate::extractors::AuthUser;
-use crate::handlers::error::render_error;
+use crate::handlers::error::api_error;
 use crate::state::AppState;
 
-use marvel_application::dtos::FavoriteResponse;
+use marvel_application::FavoriteResponse;
 use marvel_core::Id;
 
-fn get_state(depot: &Depot, res: &mut Response) -> Option<Arc<AppState>> {
-    depot
-        .get_typed::<Arc<AppState>>()
-        .ok()
-        .cloned()
-        .or_else(|| {
-            res.status_code(StatusCode::INTERNAL_SERVER_ERROR);
-            res.render(Text::Plain("State not available"));
-            None
-        })
+#[laravel::query]
+#[derive(Default)]
+pub struct FavoriteListQuery {
+    #[serde(default)]
+    page: u64,
+    #[default = 20]
+    limit: u64,
 }
 
-fn get_user_id(depot: &Depot, res: &mut Response) -> Option<Id> {
-    match AuthUser::from_depot(depot) {
-        Ok(user) => Some(user.id),
-        Err((status, msg)) => {
-            res.status_code(status);
-            res.render(Text::Plain(msg));
-            None
-        }
+impl FavoriteListQuery {
+    pub fn page(&self) -> u64 {
+        if self.page > 0 { self.page } else { 1 }
+    }
+
+    pub fn limit(&self) -> u64 {
+        let limit = if self.limit > 0 { self.limit } else { 20 };
+        limit.min(100)
     }
 }
 
-#[handler]
-pub async fn list(req: &mut Request, depot: &mut Depot, res: &mut Response) {
-    let state = match get_state(depot, res) {
-        Some(s) => s,
-        None => return,
-    };
-
-    let user_id = match get_user_id(depot, res) {
-        Some(id) => id,
-        None => return,
-    };
-
-    let page: u64 = req.query("page").unwrap_or(1);
-    let limit: u64 = req.query("limit").unwrap_or(20);
-
-    match state
+pub async fn list(
+    state: Inject<AppState>,
+    user: AuthUser,
+    Query(params): Query<FavoriteListQuery>,
+) -> Result<Json<serde_json::Value>, laravel::Error> {
+    let response = state
         .favorite_service
-        .list_by_user(&user_id, page, limit)
+        .list_by_user(&user.id, params.page(), params.limit())
         .await
-    {
-        Ok(response) => {
-            res.render(Json(response));
-        }
-        Err(e) => {
-            let (status, body) = render_error(&e);
-            res.status_code(status);
-            res.render(body);
-        }
-    }
+        .map_err(api_error)?;
+    let json = serde_json::to_value(response)?;
+    Ok(Json(json))
 }
 
-#[handler]
-pub async fn add(req: &mut Request, depot: &mut Depot, res: &mut Response) {
-    let state = match get_state(depot, res) {
-        Some(s) => s,
-        None => return,
-    };
-
-    let user_id = match get_user_id(depot, res) {
-        Some(id) => id,
-        None => return,
-    };
-
-    let character_id_str: String = match req.param("character_id") {
-        Some(id) => id,
-        None => {
-            res.status_code(StatusCode::BAD_REQUEST);
-            res.render(Text::Plain("Missing character_id parameter"));
-            return;
-        }
-    };
-
-    let character_id = match Id::from_str(&character_id_str) {
-        Ok(id) => id,
-        Err(_) => {
-            res.status_code(StatusCode::BAD_REQUEST);
-            res.render(Text::Plain("Invalid character_id parameter"));
-            return;
-        }
-    };
-
-    match state.favorite_service.add(&user_id, &character_id).await {
-        Ok(favorite) => {
-            res.render(Json(FavoriteResponse::from(favorite)));
-        }
-        Err(e) => {
-            let (status, body) = render_error(&e);
-            res.status_code(status);
-            res.render(body);
-        }
-    }
+pub async fn add(
+    state: Inject<AppState>,
+    user: AuthUser,
+    Params(character_id): Params<Id>,
+) -> Result<Json<serde_json::Value>, laravel::Error> {
+    let favorite = state
+        .favorite_service
+        .add(&user.id, &character_id)
+        .await
+        .map_err(api_error)?;
+    let json = serde_json::to_value(FavoriteResponse::from(favorite))?;
+    Ok(Json(json))
 }
 
-#[handler]
-pub async fn remove(req: &mut Request, depot: &mut Depot, res: &mut Response) {
-    let state = match get_state(depot, res) {
-        Some(s) => s,
-        None => return,
-    };
-
-    let user_id = match get_user_id(depot, res) {
-        Some(id) => id,
-        None => return,
-    };
-
-    let character_id_str: String = match req.param("character_id") {
-        Some(id) => id,
-        None => {
-            res.status_code(StatusCode::BAD_REQUEST);
-            res.render(Text::Plain("Missing character_id parameter"));
-            return;
-        }
-    };
-
-    let character_id = match Id::from_str(&character_id_str) {
-        Ok(id) => id,
-        Err(_) => {
-            res.status_code(StatusCode::BAD_REQUEST);
-            res.render(Text::Plain("Invalid character_id parameter"));
-            return;
-        }
-    };
-
-    match state.favorite_service.remove(&user_id, &character_id).await {
-        Ok(_) => {
-            res.render(Json(serde_json::json!({ "deleted": true })));
-        }
-        Err(e) => {
-            let (status, body) = render_error(&e);
-            res.status_code(status);
-            res.render(body);
-        }
-    }
+pub async fn remove(
+    state: Inject<AppState>,
+    user: AuthUser,
+    Params(character_id): Params<Id>,
+) -> Result<Json<serde_json::Value>, laravel::Error> {
+    state
+        .favorite_service
+        .remove(&user.id, &character_id)
+        .await
+        .map_err(api_error)?;
+    Ok(Json(serde_json::json!({ "deleted": true })))
 }

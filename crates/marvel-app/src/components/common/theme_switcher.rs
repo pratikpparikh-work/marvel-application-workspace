@@ -8,59 +8,32 @@ pub struct ThemeSwitcherProps {
     pub compact: Option<bool>,
 }
 
+fn icon(mode: ThemeMode) -> &'static str {
+    match mode {
+        ThemeMode::Dark => "☾",
+        ThemeMode::Light => "☀",
+        ThemeMode::System => "◐",
+    }
+}
+
 #[component]
 pub fn ThemeSwitcher(props: ThemeSwitcherProps) -> Element {
-    let mut ui = match use_ui() {
-        Some(ui) => ui,
-        None => {
-            return rsx! { div { class: "theme-switcher", "Theme unavailable" } };
-        }
+    let Some(mut ui) = use_ui() else {
+        return rsx! {};
     };
-
-    let compact = props.compact.unwrap_or(false);
     let current = ui.read().theme;
-
-    let btn_class = |mode: ThemeMode| -> String {
-        let base = if compact { "theme-btn-sm" } else { "theme-btn" };
-        if current == mode {
-            format!("{} {}", base, "theme-btn-active")
-        } else {
-            base.to_string()
-        }
-    };
-
-    let resolved = current.resolve();
-    let icon = match resolved {
-        "dark" => "🌙",
-        "light" => "☀️",
-        _ => "💻",
-    };
-
-    let mut on_select = move |mode: ThemeMode| {
-        let mut store = ui.write();
-        store.set_theme(mode);
-    };
+    let next = current.next();
+    let show_label = !props.compact.unwrap_or(false);
 
     rsx! {
-        div {
-            class: if compact { "theme-switcher compact" } else { "theme-switcher" },
-            if !compact {
-                span { class: "theme-current-icon", "{icon}" }
-            }
-            button {
-                class: btn_class(ThemeMode::Light),
-                onclick: move |_| on_select(ThemeMode::Light),
-                "Light"
-            }
-            button {
-                class: btn_class(ThemeMode::Dark),
-                onclick: move |_| on_select(ThemeMode::Dark),
-                "Dark"
-            }
-            button {
-                class: btn_class(ThemeMode::System),
-                onclick: move |_| on_select(ThemeMode::System),
-                "System"
+        button {
+            class: "icon-btn theme-toggle",
+            title: "Theme: {current.label()} (switch to {next.label()})",
+            aria_label: "Switch theme to {next.label()}",
+            onclick: move |_| ui.write().set_theme(next),
+            span { class: "theme-icon", "{icon(current)}" }
+            if show_label {
+                span { class: "theme-label", "{current.label()}" }
             }
         }
     }

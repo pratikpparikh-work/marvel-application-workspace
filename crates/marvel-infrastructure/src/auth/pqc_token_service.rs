@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 use marvel_application::{TokenClaims, TokenService};
 use marvel_core::{AppError, AppResult};
 
-use crate::auth::pqc_keys::{verify_signature, PqcAlgorithm, PqcSigningKeys};
+use crate::auth::pqc_keys::{PqcAlgorithm, PqcSigningKeys, verify_signature};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 struct TokenHeader {
@@ -24,6 +24,8 @@ struct PqcTokenClaims {
     exp: usize,
     iat: usize,
     typ: String,
+    #[serde(default)]
+    jti: String,
 }
 
 pub struct PqcTokenService {
@@ -101,6 +103,7 @@ impl PqcTokenService {
             exp: now + expiry.as_secs() as usize,
             iat: now,
             typ: token_type.to_string(),
+            jti: uuid::Uuid::new_v4().simple().to_string(),
         };
 
         let header_json = serde_json::to_string(&header)
@@ -244,6 +247,19 @@ mod tests {
         assert_eq!(claims.email, "user@example.com");
         assert_eq!(claims.role, "admin");
         assert_eq!(claims.token_type, "access");
+    }
+
+    #[test]
+    fn test_pqc_tokens_issued_together_are_unique() {
+        let keys = PqcSigningKeys::generate(PqcAlgorithm::MlDsa, false).unwrap();
+        let service = PqcTokenService::with_defaults(keys).unwrap();
+        let a = service
+            .generate_access_token("user-123", "user@example.com", "user")
+            .unwrap();
+        let b = service
+            .generate_access_token("user-123", "user@example.com", "user")
+            .unwrap();
+        assert_ne!(a, b);
     }
 
     #[test]

@@ -101,24 +101,35 @@ dev:
 
 # Run database migrations
 migrate:
-    sqlx migrate run
+    cargo run -p marvel-api -- migrate
 
 # Run migrations in test database
 migrate-test:
-    MARVEL_ENV=test sqlx migrate run
+    MARVEL_ENV=test cargo run -p marvel-api -- migrate
 
-# Revert the last migration
-migrate-revert:
-    sqlx migrate revert
+# Show migration status (Laravel-Rust migrations only run forward; add a new migration to undo one)
+migrate-status:
+    cargo run -p marvel-api -- migrate:status
 
 # Create a new migration file
 migrate-create name="migration_name":
-    sqlx migrate add --source migrations {{name}}
+    cargo run -p marvel-api -- make:migration {{name}}
 
 # Drop all tables and re-run migrations (dangerous!)
 migrate-reset:
-    sqlx database drop --force
-    sqlx migrate run
+    cargo run -p marvel-api -- migrate:fresh
+
+# Run end-to-end API flow checks against a running server (MARVEL_API_URL, default http://127.0.0.1:8080)
+e2e:
+    python3 -I test/e2e/api_flows.py
+
+# Run sync endpoint checks against a running server (needs SUPERHERO_API_TOKEN in .env, DATABASE_URL for row counts)
+e2e-sync:
+    python3 -I test/e2e/sync_flows.py
+
+# List all registered routes
+route-list:
+    cargo run -p marvel-api -- route:list
 
 # --- Docker ---
 

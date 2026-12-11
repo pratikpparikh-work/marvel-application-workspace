@@ -2,8 +2,8 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use moka::future::Cache as MokaCacheInner;
-use serde::de::DeserializeOwned;
 use serde::Serialize;
+use serde::de::DeserializeOwned;
 
 use marvel_application::Cache;
 

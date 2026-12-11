@@ -14,35 +14,25 @@ pub fn Modal(props: ModalProps) -> Element {
         return rsx! {};
     }
     rsx! {
-        Portal {
-            target: RenderTargetId::ROOT,
+        div {
+            class: "modal-overlay",
+            onclick: move |_| props.on_close.call(()),
             div {
-                class: "modal-overlay",
-                onclick: move |_| props.on_close.call(()),
+                class: "modal",
+                onclick: move |e| e.stop_propagation(),
                 div {
-                    class: "modal",
-                    onclick: move |e| e.stop_propagation(),
-                    div {
-                        class: "modal-header",
-                        h2 { "{props.title}" }
-                        button {
-                            class: "btn btn-secondary btn-sm",
-                            onclick: move |_| props.on_close.call(()),
-                            "×",
-                        }
+                    class: "modal-header",
+                    h2 { "{props.title}" }
+                    button {
+                        class: "icon-btn",
+                        aria_label: "Close",
+                        onclick: move |_| props.on_close.call(()),
+                        "×",
                     }
-                    div {
-                        class: "modal-content",
-                        { props.children }
-                    }
-                    div {
-                        class: "modal-footer",
-                        button {
-                            class: "btn btn-primary",
-                            onclick: move |_| props.on_close.call(()),
-                            "Close",
-                        }
-                    }
+                }
+                div {
+                    class: "modal-content",
+                    { props.children }
                 }
             }
         }

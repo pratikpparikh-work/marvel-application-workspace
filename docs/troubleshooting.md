@@ -125,8 +125,8 @@ error: column "x" does not exist
    - The migrations directory is mounted in Docker Compose at `../../migrations:/docker-entrypoint-initdb.d`
 
 3. **Migration already applied (conflict)**
-   - Check `sqlx_migrations` table: `SELECT * FROM sqlx_migrations;`
-   - Revert: `just migrate-revert`
+   - Check status: `just migrate-status`
+   - Migrations only run forward; add a new migration to undo a change
 
 4. **Database out of sync**
    - Reset: `just migrate-reset` (drops and recreates all tables)

@@ -1,23 +1,25 @@
 use dioxus::prelude::*;
 use dioxus_router::root_router;
 
-use crate::api::types::{
-    AddRosterCharacterRequest, CharacterSummary, CreateRosterRequest, RosterResponse,
-    UpdateRosterRequest,
-};
+use crate::api::types::{CharacterQuery, CharacterSummary};
 use crate::app::Route;
-use crate::components::common::toast::{ToastStore, ToastType};
-use crate::components::common::{EmptyState, Modal};
-use crate::components::roster::form::RosterForm;
-use crate::hooks::use_api_client;
-use crate::hooks::use_auth;
+use crate::components::character::card::CharacterCard;
+use crate::components::common::{CharacterAvatar, EmptyState, SkeletonGrid};
+use crate::hooks::{use_api_client, use_auth};
+use crate::stores::library_store::use_library;
+use crate::util::sleep_ms;
 
 #[derive(Props, Clone, PartialEq)]
 pub struct RosterDetailProps {
     pub id: String,
 }
 
-#[allow(clippy::clone_on_copy)]
+fn go(route: Route) {
+    if let Some(r) = root_router() {
+        let _ = r.push(route);
+    }
+}
+
 #[component]
 pub fn RosterDetail(props: RosterDetailProps) -> Element {
     let auth = use_auth();
@@ -26,392 +28,249 @@ pub fn RosterDetail(props: RosterDetailProps) -> Element {
         .map(|a| a.store.read().is_authenticated())
         .unwrap_or(false)
     {
-        if let Some(r) = root_router() {
-            let _ = r.push(Route::Login {});
-        }
-        return rsx! { div { class: "text-center mt-4", "Redirecting to login..." } };
+        go(Route::Login {});
+        return rsx! { SkeletonGrid {} };
     }
 
+    let api = use_api_client();
+    let library = use_library();
+    let mut renaming = use_signal(|| false);
+    let mut draft = use_signal(String::new);
+    let mut query = use_signal(String::new);
+
+    let suggestions = use_resource(move || {
+        let client = api.map(|a| a.read().clone());
+        let q = query.read().trim().to_string();
+        async move {
+            if q.is_empty() {
+                return Vec::new();
+            }
+            sleep_ms(200).await;
+            let Some(client) = client else {
+                return Vec::new();
+            };
+            let req = CharacterQuery {
+                page: 1,
+                limit: 8,
+                search: Some(q),
+                ..Default::default()
+            };
+            client
+                .search_characters(&req)
+                .await
+                .map(|p| p.data.into_iter().map(CharacterSummary::from).collect())
+                .unwrap_or_default()
+        }
+    });
+
+    let Some(lib) = library else {
+        return rsx! { SkeletonGrid {} };
+    };
     let id = props.id.clone();
-    let api_client = use_api_client();
-    let toast_store = try_use_context::<Signal<ToastStore>>();
+    let roster = lib.roster(&id).filter(|r| !lib.is_hidden(&r.id));
+    let loaded = *lib.loaded.read();
 
-    let roster = use_signal(|| None::<RosterResponse>);
-    let loading = use_signal(|| true);
-    let error = use_signal(|| None::<String>);
-    let mut show_add_modal = use_signal(|| false);
-    let mut show_edit_modal = use_signal(|| false);
-    let mut show_delete_modal = use_signal(|| false);
-    let all_characters = use_signal(Vec::<CharacterSummary>::new);
-    let chars_loading = use_signal(|| true);
-
-    let client = api_client.as_ref().map(|c| c.read().clone());
-
-    {
-        let cid = id.clone();
-        let c = client.clone();
-        let loading = loading.clone();
-        let roster = roster.clone();
-        let error = error.clone();
-        use_effect(move || {
-            let cid = cid.clone();
-            let c = c.clone();
-            let mut loading = loading.clone();
-            let mut roster = roster.clone();
-            let mut error = error.clone();
-            spawn(async move {
-                if let Some(api) = c {
-                    match api.get_roster(&cid).await {
-                        Ok(result) => {
-                            roster.set(Some(result));
-                            error.set(None);
-                        }
-                        Err(e) => {
-                            error.set(Some(e));
-                        }
-                    }
-                }
-                loading.set(false);
-            });
-        });
-    }
-
-    {
-        let c = client.clone();
-        let chars_loading = chars_loading.clone();
-        let all_characters = all_characters.clone();
-        use_effect(move || {
-            let c = c.clone();
-            let mut chars_loading = chars_loading.clone();
-            let mut all_characters = all_characters.clone();
-            spawn(async move {
-                if let Some(api) = c {
-                    if let Ok(result) = api.list_characters(1, 100).await {
-                        all_characters.set(
-                            result
-                                .data
-                                .into_iter()
-                                .map(CharacterSummary::from)
-                                .collect(),
-                        );
-                    }
-                }
-                chars_loading.set(false);
-            });
-        });
-    }
-
-    let on_edit_submit = {
-        let c = client.clone();
-        let t = toast_store.clone();
-        let roster = roster.clone();
-        let rid = id.clone();
-        let show_edit_modal = show_edit_modal.clone();
-        move |req: CreateRosterRequest| {
-            let c = c.clone();
-            let t = t.clone();
-            let rid = rid.clone();
-            let mut roster = roster;
-            let mut show_edit_modal = show_edit_modal.clone();
-            spawn(async move {
-                if let Some(api) = c {
-                    match api
-                        .update_roster(&rid, &UpdateRosterRequest { name: req.name })
-                        .await
-                    {
-                        Ok(updated) => {
-                            roster.set(Some(updated));
-                            if let Some(mut t) = t.clone() {
-                                t.with_mut(|s| {
-                                    s.add(
-                                        "Roster updated!".to_string(),
-                                        ToastType::Success,
-                                        Some(3000),
-                                    )
-                                });
-                            }
-                            show_edit_modal.set(false);
-                        }
-                        Err(e) => {
-                            if let Some(mut t) = t.clone() {
-                                t.with_mut(|s| {
-                                    s.add(
-                                        format!("Update failed: {}", e),
-                                        ToastType::Error,
-                                        Some(5000),
-                                    )
-                                });
-                            }
-                        }
-                    }
-                }
-            });
+    let Some(roster) = roster else {
+        if !loaded {
+            return rsx! { section { class: "page", div { class: "hero-banner is-loading compact" } SkeletonGrid { count: 4 } } };
         }
+        return rsx! {
+            section {
+                class: "page",
+                EmptyState {
+                    icon: "☰".to_string(),
+                    title: "Roster not found".to_string(),
+                    message: "It may have been deleted.".to_string(),
+                    action_label: Some("Back to rosters".to_string()),
+                    on_action: move |_| go(Route::RosterList {}),
+                }
+            }
+        };
     };
 
-    let delete_roster = {
-        let c = client.clone();
-        let t = toast_store.clone();
-        let rid = id.clone();
-        move |_: MouseEvent| {
-            let c = c.clone();
-            let t = t.clone();
-            let rid = rid.clone();
-            spawn(async move {
-                if let Some(api) = c {
-                    match api.delete_roster(&rid).await {
-                        Ok(_) => {
-                            if let Some(mut t) = t.clone() {
-                                t.with_mut(|s| {
-                                    s.add(
-                                        "Roster deleted".to_string(),
-                                        ToastType::Success,
-                                        Some(3000),
-                                    )
-                                });
-                            }
-                            if let Some(r) = root_router() {
-                                let _ = r.push(Route::RosterList {});
-                            }
-                        }
-                        Err(e) => {
-                            if let Some(mut t) = t.clone() {
-                                t.with_mut(|s| {
-                                    s.add(
-                                        format!("Delete failed: {}", e),
-                                        ToastType::Error,
-                                        Some(5000),
-                                    )
-                                });
-                            }
-                        }
-                    }
-                }
-            });
-        }
+    let members: Vec<CharacterSummary> = roster
+        .characters
+        .iter()
+        .filter(|c| !lib.is_hidden(&c.id))
+        .cloned()
+        .collect();
+    let member_ids: Vec<String> = members.iter().map(|c| c.id.clone()).collect();
+    let count = members.len();
+    let found: Vec<CharacterSummary> = suggestions
+        .read()
+        .clone()
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|c| !member_ids.contains(&c.id) && !lib.is_hidden(&c.id))
+        .collect();
+    let searching = !query.read().trim().is_empty();
+    let search_pending = searching && suggestions.read().is_none();
+
+    let rid_rename = roster.id.clone();
+    let rid_rename_blur = roster.id.clone();
+    let rid_delete = roster.id.clone();
+    let current_name = roster.name.clone();
+    let current_name_click = roster.name.clone();
+
+    let mut commit_rename = move |rid: String| {
+        let value = draft.read().clone();
+        lib.rename_roster(rid, value);
+        renaming.set(false);
     };
-
-    let skeleton_items: Vec<usize> = (0..3).collect();
-
-    let r_data = roster.read().clone();
 
     rsx! {
-        div {
-            class: "roster-detail",
-            if *loading.read() {
-                div {
-                    class: "card",
-                    div {
-                        class: "card-body",
-                        div { class: "skeleton skeleton-text mb-2" }
-                        div { class: "skeleton skeleton-text mb-2" }
-                    }
+        section {
+            class: "page roster-detail",
+            div {
+                class: "hero-banner compact",
+                div { class: "hero-banner-shade" }
+                button {
+                    class: "btn btn-ghost back-link",
+                    onclick: move |_| go(Route::RosterList {}),
+                    "← Rosters"
                 }
-            } else if let Some(err) = error.read().as_ref() {
-                EmptyState {
-                    title: "Error Loading Roster".to_string(),
-                    message: err.clone(),
-                    action_label: None,
-                    on_action: move |_| {},
-                }
-            } else if let Some(r) = r_data.as_ref() {
                 div {
-                    class: "card",
+                    class: "hero-banner-content",
                     div {
-                        class: "card-header",
-                        h2 { "{r.name}" }
-                    }
-                    div {
-                        class: "card-body",
-                        p { class: "text-muted", "Created: {r.created_at}" }
-                        if r.characters.is_empty() {
-                            EmptyState {
-                                title: "No Characters".to_string(),
-                                message: "This roster has no characters.".to_string(),
-                                action_label: Some("Add Character".to_string()),
-                                on_action: move |_| show_add_modal.set(true),
+                        class: "hero-heading",
+                        span { class: "chip chip-neutral", if count == 1 {"Roster · 1 member"} else {"Roster · {count} members"} }
+                        if *renaming.read() {
+                            input {
+                                class: "title-input",
+                                value: "{draft}",
+                                aria_label: "Roster name",
+                                autofocus: true,
+                                onmounted: move |e| async move {
+                                    let _ = e.set_focus(true).await;
+                                },
+                                oninput: move |e| draft.set(e.value()),
+                                onkeydown: move |e: KeyboardEvent| {
+                                    match e.key().to_string().as_str() {
+                                        "Enter" => commit_rename(rid_rename.clone()),
+                                        "Escape" => renaming.set(false),
+                                        _ => {}
+                                    }
+                                },
+                                onblur: move |_| {
+                                    if *renaming.peek() {
+                                        commit_rename(rid_rename_blur.clone());
+                                    }
+                                },
                             }
                         } else {
-                            ul {
-                                {r.characters.iter().map(|c| {
-                                    let c = c.clone();
-                                    let char_id_key = c.id.clone();
-                                    let char_id = c.id.clone();
-                                    let alias = c.alias.clone();
-                                    let client = client.clone();
-                                    let toast = toast_store.clone();
-                                    let roster_id = id.clone();
-                                    let roster = roster.clone();
-                                    rsx! {
-                                        li {
-                                            key: "{char_id_key}",
-                                            class: "flex justify-between items-center py-2",
-                                            span { "{alias}" }
-                                            button {
-                                                class: "btn btn-danger btn-sm",
-                                                onclick: move |_| {
-                                                    let cid = char_id.clone();
-                                                    let c = client.clone();
-                                                    let t = toast.clone();
-                                                    let rid = roster_id.clone();
-                                                    let mut roster = roster.clone();
-                                                    spawn(async move {
-                                                        if let Some(api) = c {
-                                                            match api.remove_roster_character(&rid, &cid).await {
-                                                                Ok(_) => {
-                                                                    if let Some(mut t) = t.clone() {
-                                                                        t.with_mut(|s| {
-                                                                            s.add(
-                                                                                "Character removed from roster".to_string(),
-                                                                                ToastType::Success,
-                                                                                Some(3000),
-                                                                            )
-                                                                        });
-                                                                    }
-                                                                    if let Some(r) = roster.write().as_mut() {
-                                                                        r.characters.retain(|c| c.id != cid);
-                                                                    }
-                                                                }
-                                                                Err(e) => {
-                                                                    if let Some(mut t) = t.clone() {
-                                                                        t.with_mut(|s| {
-                                                                            s.add(
-                                                                                format!("Failed to remove character: {}", e),
-                                                                                ToastType::Error,
-                                                                                Some(5000),
-                                                                            )
-                                                                        });
-                                                                    }
-                                                                }
-                                                            }
-                                                        }
-                                                    });
-                                                },
-                                                "Remove",
-                                            }
-                                        }
-                                    }
-                                })}
+                            h1 {
+                                class: "hero-title editable",
+                                title: "Click to rename",
+                                tabindex: "0",
+                                onclick: move |_| {
+                                    draft.set(current_name_click.clone());
+                                    renaming.set(true);
+                                },
+                                "{current_name}"
+                                span { class: "edit-hint", "✎" }
                             }
                         }
+                        p { class: "hero-subtitle", "Click the name to rename. Removing someone can be undone." }
                     }
                     div {
-                        class: "card-footer",
+                        class: "hero-actions",
                         button {
-                            class: "btn btn-secondary",
-                            onclick: move |_| show_edit_modal.set(true),
-                            "Edit",
-                        }
-                        button {
-                            class: "btn btn-danger",
-                            onclick: move |_| show_delete_modal.set(true),
-                            "Delete",
-                        }
-                        button {
-                            class: "btn btn-primary",
-                            onclick: move |_| show_add_modal.set(true),
-                            "Add Character",
+                            class: "btn btn-ghost btn-danger-text",
+                            onclick: move |_| {
+                                lib.delete_roster(rid_delete.clone());
+                                go(Route::RosterList {});
+                            },
+                            "Delete roster"
                         }
                     }
                 }
             }
-            Modal {
-                title: "Edit Roster".to_string(),
-                show: *show_edit_modal.read(),
-                on_close: move |_| show_edit_modal.set(false),
-                RosterForm {
-                    initial_data: r_data.clone(),
-                    on_submit: on_edit_submit,
-                    on_cancel: move |_| show_edit_modal.set(false),
-                }
-            }
-            Modal {
-                title: "Confirm Delete".to_string(),
-                show: *show_delete_modal.read(),
-                on_close: move |_| show_delete_modal.set(false),
+            div {
+                class: "quick-add",
                 div {
-                    p { "Are you sure you want to delete this roster?" }
-                    div {
-                        class: "flex gap-2 mt-3",
-                        button {
-                            class: "btn btn-secondary",
-                            onclick: move |_| show_delete_modal.set(false),
-                            "Cancel",
-                        }
-                        button {
-                            class: "btn btn-danger",
-                            onclick: delete_roster,
-                            "Delete",
-                        }
+                    class: "search-field",
+                    span { class: "search-icon", "+" }
+                    input {
+                        class: "form-input",
+                        r#type: "search",
+                        placeholder: "Quick add: type a name to add a character…",
+                        aria_label: "Search characters to add",
+                        value: "{query}",
+                        oninput: move |e| query.set(e.value()),
+                        onkeydown: move |e: KeyboardEvent| {
+                            if e.key().to_string() == "Escape" {
+                                query.set(String::new());
+                            }
+                        },
                     }
                 }
-            }
-            Modal {
-                title: "Add Character to Roster".to_string(),
-                show: *show_add_modal.read(),
-                on_close: move |_| show_add_modal.set(false),
-                if *chars_loading.read() {
-                    {skeleton_items.iter().map(|i| rsx! {
-                        div { key: "{i}", class: "skeleton skeleton-text mb-2" }
-                    })}
-                } else {
-                    ul {
-                        {all_characters.read().iter().filter(|c| {
-                            !r_data.as_ref()
-                                .map(|r| r.characters.iter().any(|rc| rc.id == c.id))
-                                .unwrap_or(false)
-                        }).map(|c| {
-                            let cid = c.id.clone();
-                            let toast = toast_store.clone();
-                            let client = api_client.as_ref().map(|c| c.read().clone());
-                            let rid = id.clone();
-                            let roster = roster.clone();
-                            let all_chars = all_characters.clone();
-                            rsx! {
-                                li {
-                                    key: "{c.id}",
-                                    class: "py-2",
-                                    label {
-                                        class: "flex items-center gap-2 cursor-pointer",
-                                        input {
-                                            r#type: "checkbox",
-                                            onchange: move |e| {
-                                                if e.checked() {
-                                                    let c = client.clone();
-                                                    let t = toast.clone();
-                                                    let cid = cid.clone();
-                                                    let rid = rid.clone();
-                                                    let all_chars = all_chars.clone();
-                                                    let mut roster = roster.clone();
-                                                    spawn(async move {
-                                                        if let Some(api) = c {
-                                                            match api.add_roster_character(&rid, &AddRosterCharacterRequest { character_id: cid.clone() }).await {
-                                                                Ok(_) => {
-                                                                    if let Some(mut t) = t.clone() {
-                                                                        t.with_mut(|s| s.add("Character added!".to_string(), ToastType::Success, Some(3000)));
-                                                                    }
-                                                                    if let Some(char_summary) = all_chars.read().iter().find(|c| c.id == cid).cloned() {
-                                                                        if let Some(r) = roster.write().as_mut() {
-                                                                            r.characters.push(char_summary);
-                                                                        }
-                                                                    }
-                                                                }
-                                                                Err(e) => {
-                                                                    if let Some(mut t) = t.clone() {
-                                                                        t.with_mut(|s| s.add(format!("Failed: {}", e), ToastType::Error, Some(5000)));
-                                                                    }
-                                                                }
-                                                            }
-                                                        }
-                                                    });
-                                                }
+                if searching {
+                    div {
+                        class: "picker-backdrop",
+                        onclick: move |_| query.set(String::new()),
+                    }
+                    div {
+                        class: "suggestions",
+                        if search_pending {
+                            div { class: "suggestion-empty", "Searching…" }
+                        } else if found.is_empty() {
+                            div { class: "suggestion-empty", "No one else matches. Try the ⌘K palette to import from the Superhero API." }
+                        } else {
+                            for c in found {
+                                {
+                                    let rid = roster.id.clone();
+                                    let ch = c.clone();
+                                    rsx! {
+                                        button {
+                                            key: "{c.id}",
+                                            class: "suggestion",
+                                            onclick: move |_| {
+                                                lib.add_to_roster(rid.clone(), ch.clone());
                                             },
+                                            CharacterAvatar {
+                                                image_url: c.image_url.clone(),
+                                                alias: c.alias.clone(),
+                                                size: "sm".to_string(),
+                                            }
+                                            span { class: "suggestion-name", "{c.alias}" }
+                                            span { class: "suggestion-sub", "{c.real_name}" }
+                                            span { class: "suggestion-add", "Add" }
                                         }
-                                        span { "{c.alias} ({c.real_name})" }
                                     }
                                 }
                             }
-                        })}
+                        }
+                    }
+                }
+            }
+            if members.is_empty() {
+                EmptyState {
+                    icon: "✦".to_string(),
+                    title: "This roster is empty".to_string(),
+                    message: "Use quick add above, or press + on any character card.".to_string(),
+                    action_label: Some("Browse characters".to_string()),
+                    on_action: move |_| go(Route::CharacterList {}),
+                }
+            } else {
+                div {
+                    class: "gallery",
+                    for c in members {
+                        {
+                            let rid = roster.id.clone();
+                            let ch = c.clone();
+                            rsx! {
+                                div {
+                                    key: "{c.id}",
+                                    class: "member",
+                                    CharacterCard { character: c.clone() }
+                                    button {
+                                        class: "btn btn-ghost member-remove",
+                                        onclick: move |_| lib.remove_from_roster(rid.clone(), ch.clone()),
+                                        "Remove"
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             }
