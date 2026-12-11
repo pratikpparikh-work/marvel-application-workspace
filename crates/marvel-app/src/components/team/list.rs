@@ -2,10 +2,9 @@ use dioxus::prelude::*;
 use dioxus_router::root_router;
 
 use crate::app::Route;
-use crate::components::common::{EmptyState, Pagination};
+use crate::components::common::{EmptyState, Pagination, SkeletonGrid};
 use crate::components::team::card::TeamCard;
-use crate::hooks::use_auth;
-use crate::hooks::use_teams_paginated;
+use crate::hooks::{use_auth, use_teams_paginated};
 
 #[component]
 pub fn TeamList() -> Element {
@@ -18,57 +17,58 @@ pub fn TeamList() -> Element {
         if let Some(r) = root_router() {
             let _ = r.push(Route::Login {});
         }
-        return rsx! { div { class: "text-center mt-4", "Redirecting to login..." } };
+        return rsx! { SkeletonGrid { variant: "tile".to_string() } };
     }
 
     let mut page = use_signal(|| 1usize);
-    let (teams, loading, error, paginated, _refresh) = use_teams_paginated(page, 20);
+    let (teams, loading, error, paginated, mut refresh) = use_teams_paginated(page, 24);
 
     let total_pages = paginated
         .read()
         .as_ref()
         .map(|p| p.total_pages())
         .unwrap_or(0);
-
-    let skeleton_items: Vec<usize> = (0..6).collect();
+    let total = paginated.read().as_ref().map(|p| p.total).unwrap_or(0);
 
     rsx! {
-        div {
-            class: "team-list",
-            h2 { "Teams" }
-            if *loading.read() {
-                if teams.read().is_empty() {
-                    div { class: "grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4" }
-                    {skeleton_items.iter().map(|i| rsx! {
-                        div { key: "{i}", class: "skeleton-card" }
-                    })}
-                } else {
-                    div {
-                        class: "grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 opacity-50 pointer-events-none",
-                        {teams.read().iter().map(|t| rsx! {
-                            TeamCard { key: "{t.id}", team: t.clone() }
-                        })}
-                    }
+        section {
+            class: "page team-list",
+            header {
+                class: "page-header",
+                div {
+                    h1 { class: "page-title", "Teams" }
+                    p { class: "page-subtitle", "{total} teams and affiliations" }
                 }
-            } else if let Some(err) = error.read().as_ref() {
+            }
+            if *loading.read() && teams.read().is_empty() {
+                SkeletonGrid { count: 6, variant: "tile".to_string() }
+            } else if let Some(err) = error.read().clone() {
                 EmptyState {
-                    title: "Error Loading Teams".to_string(),
-                    message: err.clone(),
-                    action_label: None,
-                    on_action: move |_| {},
+                    icon: "⚠".to_string(),
+                    title: "Couldn't load teams".to_string(),
+                    message: err,
+                    action_label: Some("Try again".to_string()),
+                    on_action: move |_| refresh(),
                 }
             } else if teams.read().is_empty() {
                 EmptyState {
-                    title: "No Teams Found".to_string(),
-                    message: "There are no teams in the database yet.".to_string(),
-                    action_label: None,
-                    on_action: move |_| {},
+                    icon: "⚑".to_string(),
+                    title: "No teams yet".to_string(),
+                    message: "Teams appear here as characters with an affiliation are synced.".to_string(),
+                    action_label: Some("Browse characters".to_string()),
+                    on_action: move |_| {
+                        if let Some(r) = root_router() {
+                            let _ = r.push(Route::CharacterList {});
+                        }
+                    },
                 }
             } else {
-                div { class: "grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4" }
-                {teams.read().iter().map(|t| rsx! {
-                    TeamCard { key: "{t.id}", team: t.clone() }
-                })}
+                div {
+                    class: "tile-grid",
+                    for t in teams.read().iter().cloned() {
+                        TeamCard { key: "{t.id}", team: t }
+                    }
+                }
             }
             if total_pages > 1 {
                 Pagination {

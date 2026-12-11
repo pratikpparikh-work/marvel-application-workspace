@@ -1,55 +1,44 @@
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use sqlx::Row;
+use laravel::db::{col, values};
 
 use marvel_application::{AppearanceRepository, RepositoryError};
 use marvel_core::{Id, Paginated};
-use marvel_domain::enums::MediaType;
 use marvel_domain::Appearance;
+use marvel_domain::enums::MediaType;
 
+use crate::persistence::models::{AppearanceModel, from_chrono, to_chrono};
 use crate::persistence::postgres::Database;
 
 pub struct PostgresAppearanceRepository {
-    pool: Arc<Database>,
+    _pool: Arc<Database>,
 }
 
 impl PostgresAppearanceRepository {
     pub fn new(pool: Arc<Database>) -> Self {
-        Self { pool }
+        Self { _pool: pool }
     }
 
-    fn row_to_appearance(row: &sqlx::postgres::PgRow) -> Result<Appearance, RepositoryError> {
-        let id: uuid::Uuid = row
-            .try_get("id")
-            .map_err(|e| RepositoryError::Database(e.to_string()))?;
-        let character_id: uuid::Uuid = row
-            .try_get("character_id")
-            .map_err(|e| RepositoryError::Database(e.to_string()))?;
-        let title: String = row
-            .try_get("title")
-            .map_err(|e| RepositoryError::Database(e.to_string()))?;
-        let media_type_str: String = row
-            .try_get("media_type")
-            .map_err(|e| RepositoryError::Database(e.to_string()))?;
-        let release_date: Option<chrono::NaiveDate> = row
-            .try_get("release_date")
-            .map_err(|e| RepositoryError::Database(e.to_string()))?;
-        let created_at: chrono::DateTime<chrono::Utc> = row
-            .try_get("created_at")
-            .map_err(|e| RepositoryError::Database(e.to_string()))?;
+    fn model_to_appearance(model: &AppearanceModel) -> Result<Appearance, RepositoryError> {
+        let media_type: MediaType = model
+            .media_type
+            .parse()
+            .map_err(RepositoryError::Database)?;
 
-        let media_type: MediaType = media_type_str.parse().map_err(RepositoryError::Database)?;
+        let release_date = model.release_date.and_then(|d| {
+            chrono::NaiveDate::from_ymd_opt(d.year().into(), d.month() as u32, d.day() as u32)
+        });
 
         Ok(Appearance::with_id(
-            Id::from_uuid(id),
-            Id::from_uuid(character_id),
-            title,
+            Id::from_uuid(model.id),
+            Id::from_uuid(model.character_id),
+            model.title.clone(),
             media_type,
             release_date,
             marvel_core::Timestamp {
-                created_at,
-                updated_at: created_at,
+                created_at: to_chrono(model.created_at),
+                updated_at: to_chrono(model.created_at),
             },
         ))
     }
@@ -58,20 +47,16 @@ impl PostgresAppearanceRepository {
 #[async_trait]
 impl AppearanceRepository for PostgresAppearanceRepository {
     async fn find_by_id(&self, id: &Id) -> Result<Option<Appearance>, RepositoryError> {
-        let row = sqlx::query(
-            r#"
-            SELECT id, character_id, title, media_type, release_date, created_at
-            FROM appearances
-            WHERE id = $1
-            "#,
-        )
-        .bind(id.as_uuid())
-        .fetch_optional(self.pool.pool())
-        .await
-        .map_err(|e| RepositoryError::Database(e.to_string()))?;
+        let row: Option<AppearanceModel> = laravel::db::connection("default")
+            .map_err(|e| RepositoryError::Database(e.to_string()))?
+            .table("appearances")
+            .filter(col("id").eq(id.as_uuid()))
+            .first()
+            .await
+            .map_err(|e| RepositoryError::Database(e.to_string()))?;
 
         match row {
-            Some(r) => Ok(Some(Self::row_to_appearance(&r)?)),
+            Some(r) => Ok(Some(Self::model_to_appearance(&r)?)),
             None => Ok(None),
         }
     }
@@ -83,67 +68,83 @@ impl AppearanceRepository for PostgresAppearanceRepository {
         limit: u64,
     ) -> Result<Paginated<Appearance>, RepositoryError> {
         let offset = (page - 1) * limit;
-        let rows = sqlx::query(
-            r#"
-            SELECT id, character_id, title, media_type, release_date, created_at
-            FROM appearances
-            WHERE character_id = $1
-            ORDER BY created_at DESC
-            LIMIT $2 OFFSET $3
-            "#,
-        )
-        .bind(character_id.as_uuid())
-        .bind(limit as i64)
-        .bind(offset as i64)
-        .fetch_all(self.pool.pool())
-        .await
-        .map_err(|e| RepositoryError::Database(e.to_string()))?;
+        let conn = laravel::db::connection("default")
+            .map_err(|e| RepositoryError::Database(e.to_string()))?;
 
-        let total: i64 =
-            sqlx::query_scalar("SELECT COUNT(*) FROM appearances WHERE character_id = $1")
-                .bind(character_id.as_uuid())
-                .fetch_one(self.pool.pool())
-                .await
-                .map_err(|e| RepositoryError::Database(e.to_string()))?;
+        let rows: Vec<AppearanceModel> = conn
+            .table("appearances")
+            .filter(col("character_id").eq(character_id.as_uuid()))
+            .order_by(col("created_at").desc())
+            .limit(limit)
+            .offset(offset)
+            .get()
+            .await
+            .map_err(|e| RepositoryError::Database(e.to_string()))?;
+
+        let total: u64 = conn
+            .table("appearances")
+            .filter(col("character_id").eq(character_id.as_uuid()))
+            .count()
+            .await
+            .map_err(|e| RepositoryError::Database(e.to_string()))?;
 
         let data: Vec<Appearance> = rows
             .iter()
-            .filter_map(|r| Self::row_to_appearance(r).ok())
+            .filter_map(|r| Self::model_to_appearance(r).ok())
             .collect();
 
-        Ok(Paginated::new(data, page, limit, total as u64))
+        Ok(Paginated::new(data, page, limit, total))
     }
 
     async fn save(&self, appearance: &Appearance) -> Result<Appearance, RepositoryError> {
-        let saved = sqlx::query(
-            r#"
-            INSERT INTO appearances (id, character_id, title, media_type, release_date, created_at)
-            VALUES ($1, $2, $3, $4, $5, $6)
-            ON CONFLICT (id) DO UPDATE SET
-                character_id = EXCLUDED.character_id,
-                title = EXCLUDED.title,
-                media_type = EXCLUDED.media_type,
-                release_date = EXCLUDED.release_date
-            RETURNING id, character_id, title, media_type, release_date, created_at
-            "#,
-        )
-        .bind(appearance.id.as_uuid())
-        .bind(appearance.character_id.as_uuid())
-        .bind(&appearance.title)
-        .bind(appearance.media_type.as_str())
-        .bind(appearance.release_date)
-        .bind(appearance.created_at.created_at)
-        .fetch_one(self.pool.pool())
-        .await
-        .map_err(|e| RepositoryError::Database(e.to_string()))?;
+        let conn = laravel::db::connection("default")
+            .map_err(|e| RepositoryError::Database(e.to_string()))?;
 
-        Self::row_to_appearance(&saved)
+        let release_date = appearance.release_date.and_then(|d| {
+            use chrono::Datelike;
+            laravel::time::civil::Date::new(d.year() as i16, d.month() as i8, d.day() as i8).ok()
+        });
+
+        conn.table("appearances")
+            .upsert(
+                values! {
+                    id: appearance.id.as_uuid(),
+                    character_id: appearance.character_id.as_uuid(),
+                    title: appearance.title.clone(),
+                    media_type: appearance.media_type.as_str().to_string(),
+                    release_date: release_date,
+                    created_at: from_chrono(appearance.created_at.created_at),
+                },
+                ["id"],
+                values! {
+                    character_id: appearance.character_id.as_uuid(),
+                    title: appearance.title.clone(),
+                    media_type: appearance.media_type.as_str().to_string(),
+                    release_date: release_date,
+                },
+            )
+            .await
+            .map_err(|e| RepositoryError::Database(e.to_string()))?;
+
+        let row: AppearanceModel = conn
+            .table("appearances")
+            .filter(col("id").eq(appearance.id.as_uuid()))
+            .first()
+            .await
+            .map_err(|e| RepositoryError::Database(e.to_string()))?
+            .ok_or_else(|| {
+                RepositoryError::Database("failed to retrieve saved appearance".to_string())
+            })?;
+
+        Self::model_to_appearance(&row)
     }
 
     async fn delete(&self, id: &Id) -> Result<(), RepositoryError> {
-        sqlx::query("DELETE FROM appearances WHERE id = $1")
-            .bind(id.as_uuid())
-            .execute(self.pool.pool())
+        laravel::db::connection("default")
+            .map_err(|e| RepositoryError::Database(e.to_string()))?
+            .table("appearances")
+            .filter(col("id").eq(id.as_uuid()))
+            .delete()
             .await
             .map_err(|e| RepositoryError::Database(e.to_string()))?;
         Ok(())

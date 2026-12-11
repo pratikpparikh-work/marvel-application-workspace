@@ -87,6 +87,22 @@ impl ApiClient {
         Ok(data)
     }
 
+    pub async fn logout(
+        &self,
+        access_token: &str,
+        refresh_token: &str,
+    ) -> Result<(), Box<dyn std::error::Error>> {
+        let url = format!("{}/api/v1/auth/logout", self.base_url);
+        self.client
+            .post(&url)
+            .bearer_auth(access_token)
+            .json(&serde_json::json!({ "refresh_token": refresh_token }))
+            .send()
+            .await?
+            .error_for_status()?;
+        Ok(())
+    }
+
     pub async fn sync_by_id(
         &self,
         token: &str,

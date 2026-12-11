@@ -10,7 +10,6 @@ description = "Application layer: services, DTOs, validation, and repository tra
 marvel-core = { path = "../marvel-core" }
 marvel-domain = { path = "../marvel-domain" }
 serde.workspace = true
-uuid.workspace = true
 chrono.workspace = true
 thiserror.workspace = true
 tracing.workspace = true

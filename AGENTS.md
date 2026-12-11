@@ -12,10 +12,6 @@ Three-layer Marvel character management application in pure Rust:
 - **marvel-app**: Dioxus frontend (presentation)
 - **marvel-cli**: Rust CLI tool for syncing characters via API (clap + reqwest)
 
-## Patches
-
-- `block v0.1.6` is patched via `vendor/block/` to fix a future-incompatibility warning (uninhabited static type). The patch changes `enum Class { }` to `struct Class;` — safe because the type is only used as an FFI extern static, never instantiated.
-
 ## Architecture Rules
 
 1. **Dependency direction**: core → domain → application → infrastructure → api

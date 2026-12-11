@@ -7,6 +7,8 @@ pub struct CharacterSummary {
     pub real_name: String,
     pub alignment: String,
     pub status: String,
+    #[serde(default)]
+    pub image_url: Option<String>,
 }
 
 impl From<CharacterResponse> for CharacterSummary {
@@ -17,6 +19,7 @@ impl From<CharacterResponse> for CharacterSummary {
             real_name: c.real_name,
             alignment: c.alignment,
             status: c.status,
+            image_url: c.image_url,
         }
     }
 }
@@ -45,6 +48,8 @@ pub struct CharacterResponse {
     pub affiliation: Option<TeamSummary>,
     pub powers: Vec<PowerSummary>,
     pub appearances_count: usize,
+    #[serde(default)]
+    pub image_url: Option<String>,
     pub created_at: String,
     pub updated_at: String,
 }
@@ -129,7 +134,6 @@ pub struct UserSummary {
 pub struct RegisterRequest {
     pub email: String,
     pub password: String,
-    pub role: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -275,4 +279,13 @@ pub struct DeleteResponse {
 pub struct RosterCharacterResponse {
     pub roster_id: String,
     pub character_id: String,
+}
+
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct CharacterQuery {
+    pub page: u64,
+    pub limit: u64,
+    pub search: Option<String>,
+    pub alignment: Option<String>,
+    pub team_id: Option<String>,
 }

@@ -1,3 +1,11 @@
+use laravel::db::Transaction;
+
+pub async fn migrate(tx: &mut Transaction<'_>) -> laravel::Result<()> {
+    tx.query(SQL).unprepared().await?;
+    Ok(())
+}
+
+const SQL: &str = r##"
 CREATE TABLE appearances (
     id           UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     character_id UUID NOT NULL REFERENCES characters(id) ON DELETE CASCADE,
@@ -9,3 +17,4 @@ CREATE TABLE appearances (
 
 CREATE INDEX idx_appearances_character ON appearances(character_id);
 CREATE INDEX idx_appearances_media_type ON appearances(media_type);
+"##;

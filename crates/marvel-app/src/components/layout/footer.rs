@@ -5,7 +5,13 @@ pub fn Footer() -> Element {
     rsx! {
         footer {
             class: "footer",
-            p { "Marvel Character Manager - 2024" }
+            span { "Marvel Character Manager" }
+            span {
+                class: "footer-keys",
+                kbd { "⌘K" } " search  ·  "
+                kbd { "g" } " " kbd { "c" } " characters  ·  "
+                kbd { "?" } " all shortcuts"
+            }
         }
     }
 }

@@ -44,6 +44,28 @@ impl SyncService {
             RealName::new(&api_character.biography.full_name).map_err(AppError::validation)?;
 
         let description = self.build_description(api_character);
+        let image_url = Some(api_character.image.url.trim().to_string()).filter(|u| !u.is_empty());
+        let external_id = api_character.id.trim().to_string();
+
+        let existing = self
+            .character_repo
+            .find_by_external_id(&external_id)
+            .await
+            .map_err(|e| AppError::database(e.to_string()))?;
+
+        if let Some(mut character) = existing {
+            character.alias = alias;
+            character.real_name = real_name;
+            character.add_description(Some(description));
+            character.update_alignment(alignment);
+            character.update_image(image_url);
+            let saved = self
+                .character_repo
+                .save(&character)
+                .await
+                .map_err(|e| AppError::database(e.to_string()))?;
+            return self.build_character_response(&saved.id).await;
+        }
 
         let character = Character::new(
             alias,
@@ -52,7 +74,8 @@ impl SyncService {
             alignment,
             Status::Active,
             None,
-        );
+        )
+        .with_media(image_url, Some(external_id));
 
         let saved = self
             .character_repo
@@ -77,20 +100,12 @@ impl SyncService {
     }
 
     pub async fn sync_character_by_id(&self, api_id: &str) -> AppResult<CharacterResponse> {
-        let api_character = self
-            .api_client
-            .fetch_character(api_id)
-            .await
-            .map_err(|e| AppError::external(e.to_string()))?;
+        let api_character = self.api_client.fetch_character(api_id).await?;
         self.sync_character(&api_character).await
     }
 
     pub async fn search_and_sync(&self, query: &str) -> AppResult<Vec<CharacterResponse>> {
-        let characters = self
-            .api_client
-            .search_characters(query)
-            .await
-            .map_err(|e| AppError::external(e.to_string()))?;
+        let characters = self.api_client.search_characters(query).await?;
 
         let mut results = Vec::new();
         for character in &characters {
@@ -149,7 +164,6 @@ impl SyncService {
                 api_character.connections.relatives
             ));
         }
-        parts.push(format!("Image: {}", api_character.image.url));
 
         parts.join(" | ")
     }
@@ -250,6 +264,7 @@ impl SyncService {
             affiliation: None,
             powers: powers.into_iter().map(|p| p.into()).collect(),
             appearances_count,
+            image_url: character.image_url.clone(),
             created_at: character.timestamps.created_at,
             updated_at: character.timestamps.updated_at,
         })

@@ -15,5 +15,6 @@ pub mod components;
 pub mod hooks;
 pub mod routes;
 pub mod stores;
+pub mod util;
 
 pub use app::{App, Route};

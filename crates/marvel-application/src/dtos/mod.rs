@@ -38,6 +38,7 @@ pub struct CharacterResponse {
     pub affiliation: Option<TeamSummary>,
     pub powers: Vec<PowerSummary>,
     pub appearances_count: usize,
+    pub image_url: Option<String>,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
 }
@@ -49,6 +50,7 @@ pub struct CharacterSummary {
     pub real_name: String,
     pub alignment: Alignment,
     pub status: Status,
+    pub image_url: Option<String>,
 }
 
 impl From<Character> for CharacterSummary {
@@ -59,6 +61,7 @@ impl From<Character> for CharacterSummary {
             real_name: c.real_name.as_str().to_string(),
             alignment: c.alignment,
             status: c.status,
+            image_url: c.image_url,
         }
     }
 }
@@ -170,7 +173,6 @@ pub struct AppearanceResponse {
 pub struct RegisterRequest {
     pub email: String,
     pub password: String,
-    pub role: Option<Role>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

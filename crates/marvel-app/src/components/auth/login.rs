@@ -3,7 +3,7 @@ use dioxus_router::root_router;
 
 use crate::app::Route;
 use crate::components::common::toast::{ToastStore, ToastType};
-use crate::components::common::{Button, InputField, ThemeSwitcher};
+use crate::components::common::{InputField, ThemeSwitcher};
 use crate::hooks::use_auth;
 use crate::stores::auth_store::User;
 
@@ -30,7 +30,7 @@ pub fn Login() -> Element {
         return rsx! { div { class: "text-center mt-4", "Redirecting to characters..." } };
     }
 
-    let on_submit = {
+    let mut submit = {
         let email = email.clone();
         let password = password.clone();
         let mut email_error = email_error.clone();
@@ -125,9 +125,24 @@ pub fn Login() -> Element {
 
     rsx! {
         div {
+            class: "auth-page",
+            div {
+                class: "auth-hero",
+                span { class: "brand-mark large", "M" }
+                h1 { class: "auth-hero-title", "Marvel Character Manager" }
+                p { class: "auth-hero-text", "Browse a gallery of heroes and villains, favorite the ones you love and assemble your own rosters." }
+            }
+        form {
             class: "auth-form",
+            onsubmit: move |e: FormEvent| {
+                e.prevent_default();
+                if !*loading.peek() {
+                    submit(());
+                }
+            },
             ThemeSwitcher { compact: Some(true) }
-            h2 { "Login" }
+            h2 { class: "auth-title", "Welcome back" }
+            p { class: "auth-subtitle", "Sign in to manage your heroes, teams and rosters." }
             InputField {
                 label: "Email".to_string(),
                 placeholder: "you@example.com".to_string(),
@@ -146,12 +161,11 @@ pub fn Login() -> Element {
                 error: password_error.read().clone(),
                 help_text: None,
             }
-            Button {
-                text: "Login".to_string(),
-                on_click: on_submit,
-                variant: None,
-                loading: Some(*loading.read()),
-                disabled: None,
+            button {
+                class: "btn btn-primary btn-block",
+                r#type: "submit",
+                disabled: *loading.read(),
+                if *loading.read() { span { class: "spinner spinner-sm" } " Working…" } else { "Sign in" }
             }
             div {
                 class: "auth-link",
@@ -165,6 +179,7 @@ pub fn Login() -> Element {
                     "Register"
                 }
             }
+        }
         }
     }
 }

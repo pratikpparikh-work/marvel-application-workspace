@@ -55,6 +55,7 @@ impl CharacterService {
             affiliation,
             powers: powers.into_iter().map(|p| p.into()).collect(),
             appearances_count,
+            image_url: character.image_url.clone(),
             created_at: character.timestamps.created_at,
             updated_at: character.timestamps.updated_at,
         })
@@ -106,6 +107,7 @@ impl CharacterService {
                 affiliation,
                 powers: powers.into_iter().map(|p| p.into()).collect(),
                 appearances_count,
+                image_url: character.image_url.clone(),
                 created_at: character.timestamps.created_at,
                 updated_at: character.timestamps.updated_at,
             });

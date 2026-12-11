@@ -3,8 +3,8 @@ use ml_dsa::{
     Generate, KeyExport, Keypair, MlDsa44, SignatureEncoding, Signer,
     SigningKey as MlDsaSigningKey, Verifier,
 };
-use ml_kem::{kem::Kem, MlKem768};
-use slh_dsa::{signature::RandomizedSigner, Shake128f, SigningKey as SlhDsaSigningKey};
+use ml_kem::{MlKem768, kem::Kem};
+use slh_dsa::{Shake128f, SigningKey as SlhDsaSigningKey, signature::RandomizedSigner};
 
 use marvel_core::{AppError, AppResult};
 

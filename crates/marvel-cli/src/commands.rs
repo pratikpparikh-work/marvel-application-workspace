@@ -33,7 +33,18 @@ pub async fn login(
     Ok(())
 }
 
-pub async fn logout(token_store: &Arc<TokenStore>) -> Result<(), Box<dyn std::error::Error>> {
+pub async fn logout(
+    api_client: &Arc<ApiClient>,
+    token_store: &Arc<TokenStore>,
+) -> Result<(), Box<dyn std::error::Error>> {
+    if let Ok(token) = require_token(token_store) {
+        if let Err(e) = api_client
+            .logout(&token.access_token, &token.refresh_token)
+            .await
+        {
+            tracing::warn!("Server logout failed: {}", e);
+        }
+    }
     token_store.clear()?;
     tracing::info!("Logged out");
     println!("Logged out. Tokens cleared.");

@@ -1,21 +1,33 @@
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use sqlx::Row;
+use laravel::db::{col, values};
 
 use marvel_application::{FavoriteRepository, RepositoryError};
 use marvel_core::{Id, Paginated};
 use marvel_domain::Favorite;
 
+use crate::persistence::models::{FavoriteModel, from_chrono, to_chrono};
 use crate::persistence::postgres::Database;
 
 pub struct PostgresFavoriteRepository {
-    pool: Arc<Database>,
+    _pool: Arc<Database>,
 }
 
 impl PostgresFavoriteRepository {
     pub fn new(pool: Arc<Database>) -> Self {
-        Self { pool }
+        Self { _pool: pool }
+    }
+
+    fn model_to_favorite(model: &FavoriteModel) -> Favorite {
+        Favorite::with_created_at(
+            Id::from_uuid(model.user_id),
+            Id::from_uuid(model.character_id),
+            marvel_core::Timestamp {
+                created_at: to_chrono(model.created_at),
+                updated_at: to_chrono(model.created_at),
+            },
+        )
     }
 }
 
@@ -28,46 +40,29 @@ impl FavoriteRepository for PostgresFavoriteRepository {
         limit: u64,
     ) -> Result<Paginated<Favorite>, RepositoryError> {
         let offset = (page - 1) * limit;
-        let rows = sqlx::query(
-            r#"
-            SELECT user_id, character_id, created_at
-            FROM favorites
-            WHERE user_id = $1
-            ORDER BY created_at DESC
-            LIMIT $2 OFFSET $3
-            "#,
-        )
-        .bind(user_id.as_uuid())
-        .bind(limit as i64)
-        .bind(offset as i64)
-        .fetch_all(self.pool.pool())
-        .await
-        .map_err(|e| RepositoryError::Database(e.to_string()))?;
+        let conn = laravel::db::connection("default")
+            .map_err(|e| RepositoryError::Database(e.to_string()))?;
 
-        let total: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM favorites WHERE user_id = $1")
-            .bind(user_id.as_uuid())
-            .fetch_one(self.pool.pool())
+        let rows: Vec<FavoriteModel> = conn
+            .table("favorites")
+            .filter(col("user_id").eq(user_id.as_uuid()))
+            .order_by(col("created_at").desc())
+            .limit(limit)
+            .offset(offset)
+            .get()
             .await
             .map_err(|e| RepositoryError::Database(e.to_string()))?;
 
-        let data: Vec<Favorite> = rows
-            .iter()
-            .filter_map(|r| {
-                let user_id: uuid::Uuid = r.try_get("user_id").ok()?;
-                let character_id: uuid::Uuid = r.try_get("character_id").ok()?;
-                let created_at: chrono::DateTime<chrono::Utc> = r.try_get("created_at").ok()?;
-                Some(Favorite::with_created_at(
-                    Id::from_uuid(user_id),
-                    Id::from_uuid(character_id),
-                    marvel_core::Timestamp {
-                        created_at,
-                        updated_at: created_at,
-                    },
-                ))
-            })
-            .collect();
+        let total: u64 = conn
+            .table("favorites")
+            .filter(col("user_id").eq(user_id.as_uuid()))
+            .count()
+            .await
+            .map_err(|e| RepositoryError::Database(e.to_string()))?;
 
-        Ok(Paginated::new(data, page, limit, total as u64))
+        let data: Vec<Favorite> = rows.iter().map(Self::model_to_favorite).collect();
+
+        Ok(Paginated::new(data, page, limit, total))
     }
 
     async fn find_by_user_and_character(
@@ -75,128 +70,66 @@ impl FavoriteRepository for PostgresFavoriteRepository {
         user_id: &Id,
         character_id: &Id,
     ) -> Result<Option<Favorite>, RepositoryError> {
-        let row = sqlx::query(
-            r#"
-            SELECT user_id, character_id, created_at
-            FROM favorites
-            WHERE user_id = $1 AND character_id = $2
-            "#,
-        )
-        .bind(user_id.as_uuid())
-        .bind(character_id.as_uuid())
-        .fetch_optional(self.pool.pool())
-        .await
-        .map_err(|e| RepositoryError::Database(e.to_string()))?;
+        let row: Option<FavoriteModel> = laravel::db::connection("default")
+            .map_err(|e| RepositoryError::Database(e.to_string()))?
+            .table("favorites")
+            .filter(col("user_id").eq(user_id.as_uuid()))
+            .filter(col("character_id").eq(character_id.as_uuid()))
+            .first()
+            .await
+            .map_err(|e| RepositoryError::Database(e.to_string()))?;
 
         match row {
-            Some(r) => {
-                let uid: uuid::Uuid = r
-                    .try_get("user_id")
-                    .map_err(|e| RepositoryError::Database(e.to_string()))?;
-                let cid: uuid::Uuid = r
-                    .try_get("character_id")
-                    .map_err(|e| RepositoryError::Database(e.to_string()))?;
-                let created_at: chrono::DateTime<chrono::Utc> = r
-                    .try_get("created_at")
-                    .map_err(|e| RepositoryError::Database(e.to_string()))?;
-                Ok(Some(Favorite::with_created_at(
-                    Id::from_uuid(uid),
-                    Id::from_uuid(cid),
-                    marvel_core::Timestamp {
-                        created_at,
-                        updated_at: created_at,
-                    },
-                )))
-            }
+            Some(r) => Ok(Some(Self::model_to_favorite(&r))),
             None => Ok(None),
         }
     }
 
     async fn save(&self, favorite: &Favorite) -> Result<Favorite, RepositoryError> {
-        let saved = sqlx::query(
-            r#"
-            INSERT INTO favorites (user_id, character_id, created_at)
-            VALUES ($1, $2, $3)
-            ON CONFLICT DO NOTHING
-            RETURNING user_id, character_id, created_at
-            "#,
-        )
-        .bind(favorite.user_id.as_uuid())
-        .bind(favorite.character_id.as_uuid())
-        .bind(favorite.created_at.created_at)
-        .fetch_optional(self.pool.pool())
-        .await
-        .map_err(|e| RepositoryError::Database(e.to_string()))?;
+        let conn = laravel::db::connection("default")
+            .map_err(|e| RepositoryError::Database(e.to_string()))?;
 
-        match saved {
-            Some(r) => {
-                let uid: uuid::Uuid = r
-                    .try_get("user_id")
-                    .map_err(|e| RepositoryError::Database(e.to_string()))?;
-                let cid: uuid::Uuid = r
-                    .try_get("character_id")
-                    .map_err(|e| RepositoryError::Database(e.to_string()))?;
-                let created_at: chrono::DateTime<chrono::Utc> = r
-                    .try_get("created_at")
-                    .map_err(|e| RepositoryError::Database(e.to_string()))?;
-                Ok(Favorite::with_created_at(
-                    Id::from_uuid(uid),
-                    Id::from_uuid(cid),
-                    marvel_core::Timestamp {
-                        created_at,
-                        updated_at: created_at,
-                    },
-                ))
-            }
-            None => {
-                let row = sqlx::query(
-                    r#"
-                    SELECT user_id, character_id, created_at
-                    FROM favorites
-                    WHERE user_id = $1 AND character_id = $2
-                    "#,
-                )
-                .bind(favorite.user_id.as_uuid())
-                .bind(favorite.character_id.as_uuid())
-                .fetch_one(self.pool.pool())
-                .await
-                .map_err(|e| RepositoryError::Database(e.to_string()))?;
+        conn.table("favorites")
+            .insert_or_ignore(values! {
+                user_id: favorite.user_id.as_uuid(),
+                character_id: favorite.character_id.as_uuid(),
+                created_at: from_chrono(favorite.created_at.created_at),
+            })
+            .await
+            .map_err(|e| RepositoryError::Database(e.to_string()))?;
 
-                let uid: uuid::Uuid = row
-                    .try_get("user_id")
-                    .map_err(|e| RepositoryError::Database(e.to_string()))?;
-                let cid: uuid::Uuid = row
-                    .try_get("character_id")
-                    .map_err(|e| RepositoryError::Database(e.to_string()))?;
-                let created_at: chrono::DateTime<chrono::Utc> = row
-                    .try_get("created_at")
-                    .map_err(|e| RepositoryError::Database(e.to_string()))?;
-                Ok(Favorite::with_created_at(
-                    Id::from_uuid(uid),
-                    Id::from_uuid(cid),
-                    marvel_core::Timestamp {
-                        created_at,
-                        updated_at: created_at,
-                    },
-                ))
-            }
-        }
+        let row: FavoriteModel = conn
+            .table("favorites")
+            .filter(col("user_id").eq(favorite.user_id.as_uuid()))
+            .filter(col("character_id").eq(favorite.character_id.as_uuid()))
+            .first()
+            .await
+            .map_err(|e| RepositoryError::Database(e.to_string()))?
+            .ok_or_else(|| {
+                RepositoryError::Database("failed to retrieve saved favorite".to_string())
+            })?;
+
+        Ok(Self::model_to_favorite(&row))
     }
 
     async fn delete(&self, user_id: &Id, character_id: &Id) -> Result<(), RepositoryError> {
-        sqlx::query("DELETE FROM favorites WHERE user_id = $1 AND character_id = $2")
-            .bind(user_id.as_uuid())
-            .bind(character_id.as_uuid())
-            .execute(self.pool.pool())
+        laravel::db::connection("default")
+            .map_err(|e| RepositoryError::Database(e.to_string()))?
+            .table("favorites")
+            .filter(col("user_id").eq(user_id.as_uuid()))
+            .filter(col("character_id").eq(character_id.as_uuid()))
+            .delete()
             .await
             .map_err(|e| RepositoryError::Database(e.to_string()))?;
         Ok(())
     }
 
     async fn delete_by_user(&self, user_id: &Id) -> Result<(), RepositoryError> {
-        sqlx::query("DELETE FROM favorites WHERE user_id = $1")
-            .bind(user_id.as_uuid())
-            .execute(self.pool.pool())
+        laravel::db::connection("default")
+            .map_err(|e| RepositoryError::Database(e.to_string()))?
+            .table("favorites")
+            .filter(col("user_id").eq(user_id.as_uuid()))
+            .delete()
             .await
             .map_err(|e| RepositoryError::Database(e.to_string()))?;
         Ok(())

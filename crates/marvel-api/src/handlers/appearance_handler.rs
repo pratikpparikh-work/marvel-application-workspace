@@ -1,238 +1,98 @@
-use std::str::FromStr;
-use std::sync::Arc;
+use laravel::container::Inject;
+use laravel::http::{Created, Json, Query};
+use laravel::routing::Params;
 
-use salvo::http::StatusCode;
-use salvo::prelude::*;
-
-use crate::handlers::error::render_error;
+use crate::handlers::error::{api_error, decode_body};
 use crate::state::AppState;
 
 use marvel_application::{CreateAppearanceRequest, UpdateAppearanceRequest};
 use marvel_core::Id;
 
-fn get_state(depot: &Depot, res: &mut Response) -> Option<Arc<AppState>> {
-    depot
-        .get_typed::<Arc<AppState>>()
-        .ok()
-        .cloned()
-        .or_else(|| {
-            res.status_code(StatusCode::INTERNAL_SERVER_ERROR);
-            res.render(Text::Plain("State not available"));
-            None
-        })
+#[laravel::query]
+#[derive(Default)]
+pub struct AppearanceListQuery {
+    #[serde(default)]
+    page: u64,
+    #[default = 20]
+    limit: u64,
 }
 
-#[handler]
-pub async fn list_by_character(req: &mut Request, depot: &mut Depot, res: &mut Response) {
-    let state = match get_state(depot, res) {
-        Some(s) => s,
-        None => return,
-    };
+impl AppearanceListQuery {
+    pub fn page(&self) -> u64 {
+        if self.page > 0 { self.page } else { 1 }
+    }
 
-    let character_id_str: String = match req.param("character_id") {
-        Some(id) => id,
-        None => {
-            res.status_code(StatusCode::BAD_REQUEST);
-            res.render(Text::Plain("Missing character_id parameter"));
-            return;
-        }
-    };
+    pub fn limit(&self) -> u64 {
+        let limit = if self.limit > 0 { self.limit } else { 20 };
+        limit.min(100)
+    }
+}
 
-    let character_id = match Id::from_str(&character_id_str) {
-        Ok(id) => id,
-        Err(_) => {
-            res.status_code(StatusCode::BAD_REQUEST);
-            res.render(Text::Plain("Invalid character_id parameter"));
-            return;
-        }
-    };
-
-    let page: u64 = req.query("page").unwrap_or(1);
-    let limit: u64 = req.query("limit").unwrap_or(20);
-
-    match state
+pub async fn list_by_character(
+    state: Inject<AppState>,
+    Params(character_id): Params<Id>,
+    Query(params): Query<AppearanceListQuery>,
+) -> Result<Json<serde_json::Value>, laravel::Error> {
+    let response = state
         .appearance_service
-        .list_by_character(&character_id, page, limit)
+        .list_by_character(&character_id, params.page(), params.limit())
         .await
-    {
-        Ok(response) => {
-            res.render(Json(response));
-        }
-        Err(e) => {
-            let (status, body) = render_error(&e);
-            res.status_code(status);
-            res.render(body);
-        }
-    }
+        .map_err(api_error)?;
+    let json = serde_json::to_value(response)?;
+    Ok(Json(json))
 }
 
-#[handler]
-pub async fn get(req: &mut Request, depot: &mut Depot, res: &mut Response) {
-    let state = match get_state(depot, res) {
-        Some(s) => s,
-        None => return,
-    };
-
-    let id_str: String = match req.param("id") {
-        Some(id) => id,
-        None => {
-            res.status_code(StatusCode::BAD_REQUEST);
-            res.render(Text::Plain("Missing id parameter"));
-            return;
-        }
-    };
-
-    let id = match Id::from_str(&id_str) {
-        Ok(id) => id,
-        Err(_) => {
-            res.status_code(StatusCode::BAD_REQUEST);
-            res.render(Text::Plain("Invalid id parameter"));
-            return;
-        }
-    };
-
-    match state.appearance_service.get_by_id(&id).await {
-        Ok(response) => {
-            res.render(Json(response));
-        }
-        Err(e) => {
-            let (status, body) = render_error(&e);
-            res.status_code(status);
-            res.render(body);
-        }
-    }
-}
-
-#[handler]
-pub async fn create(req: &mut Request, depot: &mut Depot, res: &mut Response) {
-    let state = match get_state(depot, res) {
-        Some(s) => s,
-        None => return,
-    };
-
-    let character_id_str: String = match req.param("character_id") {
-        Some(id) => id,
-        None => {
-            res.status_code(StatusCode::BAD_REQUEST);
-            res.render(Text::Plain("Missing character_id parameter"));
-            return;
-        }
-    };
-
-    let character_id = match Id::from_str(&character_id_str) {
-        Ok(id) => id,
-        Err(_) => {
-            res.status_code(StatusCode::BAD_REQUEST);
-            res.render(Text::Plain("Invalid character_id parameter"));
-            return;
-        }
-    };
-
-    let req_dto: CreateAppearanceRequest = match req.parse_json().await {
-        Ok(v) => v,
-        Err(e) => {
-            res.status_code(StatusCode::BAD_REQUEST);
-            res.render(Text::Plain(format!("Invalid request: {}", e)));
-            return;
-        }
-    };
-
-    match state
+pub async fn get(
+    state: Inject<AppState>,
+    Params(id): Params<Id>,
+) -> Result<Json<serde_json::Value>, laravel::Error> {
+    let response = state
         .appearance_service
-        .create(&character_id, &req_dto)
+        .get_by_id(&id)
         .await
-    {
-        Ok(response) => {
-            res.status_code(StatusCode::CREATED);
-            res.render(Json(response));
-        }
-        Err(e) => {
-            let (status, body) = render_error(&e);
-            res.status_code(status);
-            res.render(body);
-        }
-    }
+        .map_err(api_error)?;
+    let json = serde_json::to_value(response)?;
+    Ok(Json(json))
 }
 
-#[handler]
-pub async fn update(req: &mut Request, depot: &mut Depot, res: &mut Response) {
-    let state = match get_state(depot, res) {
-        Some(s) => s,
-        None => return,
-    };
-
-    let id_str: String = match req.param("id") {
-        Some(id) => id,
-        None => {
-            res.status_code(StatusCode::BAD_REQUEST);
-            res.render(Text::Plain("Missing id parameter"));
-            return;
-        }
-    };
-
-    let id = match Id::from_str(&id_str) {
-        Ok(id) => id,
-        Err(_) => {
-            res.status_code(StatusCode::BAD_REQUEST);
-            res.render(Text::Plain("Invalid id parameter"));
-            return;
-        }
-    };
-
-    let req_dto: UpdateAppearanceRequest = match req.parse_json().await {
-        Ok(v) => v,
-        Err(e) => {
-            res.status_code(StatusCode::BAD_REQUEST);
-            res.render(Text::Plain(format!("Invalid request: {}", e)));
-            return;
-        }
-    };
-
-    match state.appearance_service.update(&id, &req_dto).await {
-        Ok(response) => {
-            res.render(Json(response));
-        }
-        Err(e) => {
-            let (status, body) = render_error(&e);
-            res.status_code(status);
-            res.render(body);
-        }
-    }
+pub async fn create(
+    state: Inject<AppState>,
+    Params(character_id): Params<Id>,
+    Json(body): Json<serde_json::Value>,
+) -> Result<Created<serde_json::Value>, laravel::Error> {
+    let req: CreateAppearanceRequest = decode_body(body)?;
+    let response = state
+        .appearance_service
+        .create(&character_id, &req)
+        .await
+        .map_err(api_error)?;
+    let json = serde_json::to_value(response)?;
+    Ok(Created(json))
 }
 
-#[handler]
-pub async fn delete(req: &mut Request, depot: &mut Depot, res: &mut Response) {
-    let state = match get_state(depot, res) {
-        Some(s) => s,
-        None => return,
-    };
+pub async fn update(
+    state: Inject<AppState>,
+    Params(id): Params<Id>,
+    Json(body): Json<serde_json::Value>,
+) -> Result<Json<serde_json::Value>, laravel::Error> {
+    let req: UpdateAppearanceRequest = decode_body(body)?;
+    let response = state
+        .appearance_service
+        .update(&id, &req)
+        .await
+        .map_err(api_error)?;
+    let json = serde_json::to_value(response)?;
+    Ok(Json(json))
+}
 
-    let id_str: String = match req.param("id") {
-        Some(id) => id,
-        None => {
-            res.status_code(StatusCode::BAD_REQUEST);
-            res.render(Text::Plain("Missing id parameter"));
-            return;
-        }
-    };
-
-    let id = match Id::from_str(&id_str) {
-        Ok(id) => id,
-        Err(_) => {
-            res.status_code(StatusCode::BAD_REQUEST);
-            res.render(Text::Plain("Invalid id parameter"));
-            return;
-        }
-    };
-
-    match state.appearance_service.delete(&id).await {
-        Ok(_) => {
-            res.render(Json(serde_json::json!({ "deleted": true })));
-        }
-        Err(e) => {
-            let (status, body) = render_error(&e);
-            res.status_code(status);
-            res.render(body);
-        }
-    }
+pub async fn delete(
+    state: Inject<AppState>,
+    Params(id): Params<Id>,
+) -> Result<Json<serde_json::Value>, laravel::Error> {
+    state
+        .appearance_service
+        .delete(&id)
+        .await
+        .map_err(api_error)?;
+    Ok(Json(serde_json::json!({ "deleted": true })))
 }

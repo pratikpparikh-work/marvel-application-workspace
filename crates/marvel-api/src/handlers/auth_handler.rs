@@ -1,140 +1,57 @@
-use salvo::http::StatusCode;
-use salvo::prelude::*;
+use laravel::container::Inject;
+use laravel::http::{Created, Json, Request};
 
-use crate::handlers::error::render_error;
+use crate::handlers::error::{api_error, decode_body};
 use crate::state::AppState;
 
 use marvel_application::{LoginRequest, RefreshRequest, RegisterRequest};
 
-fn get_state(depot: &Depot, res: &mut Response) -> Option<std::sync::Arc<AppState>> {
-    depot
-        .get_typed::<std::sync::Arc<AppState>>()
+pub async fn register(
+    state: Inject<AppState>,
+    Json(body): Json<serde_json::Value>,
+) -> Result<Created<serde_json::Value>, laravel::Error> {
+    let req: RegisterRequest = decode_body(body)?;
+    let response = state.auth_service.register(&req).await.map_err(api_error)?;
+    let json = serde_json::to_value(response)?;
+    Ok(Created(json))
+}
+
+pub async fn login(
+    state: Inject<AppState>,
+    Json(body): Json<serde_json::Value>,
+) -> Result<Json<serde_json::Value>, laravel::Error> {
+    let req: LoginRequest = decode_body(body)?;
+    let response = state.auth_service.login(&req).await.map_err(api_error)?;
+    let json = serde_json::to_value(response)?;
+    Ok(Json(json))
+}
+
+pub async fn refresh(
+    state: Inject<AppState>,
+    Json(body): Json<serde_json::Value>,
+) -> Result<Json<serde_json::Value>, laravel::Error> {
+    let req: RefreshRequest = decode_body(body)?;
+    let response = state.auth_service.refresh(&req).await.map_err(api_error)?;
+    let json = serde_json::to_value(response)?;
+    Ok(Json(json))
+}
+
+pub async fn logout(
+    state: Inject<AppState>,
+    request: Request,
+) -> Result<Json<serde_json::Value>, laravel::Error> {
+    let Some(token) = request.bearer_token() else {
+        return Err(laravel::abort(401));
+    };
+    let refresh_token = request
+        .json::<serde_json::Value>()
         .ok()
-        .cloned()
-        .or_else(|| {
-            res.status_code(StatusCode::INTERNAL_SERVER_ERROR);
-            res.render(Text::Plain("State not available"));
-            None
-        })
-}
+        .and_then(|v| v.get("refresh_token")?.as_str().map(str::to_string));
 
-#[handler]
-pub async fn register(req: &mut Request, depot: &mut Depot, res: &mut Response) {
-    let state = match get_state(depot, res) {
-        Some(s) => s,
-        None => return,
-    };
-
-    let req_dto: RegisterRequest = match req.parse_json().await {
-        Ok(v) => v,
-        Err(e) => {
-            res.status_code(StatusCode::BAD_REQUEST);
-            res.render(Text::Plain(format!("Invalid request: {}", e)));
-            return;
-        }
-    };
-
-    match state.auth_service.register(&req_dto).await {
-        Ok(response) => {
-            res.status_code(StatusCode::CREATED);
-            res.render(Json(response));
-        }
-        Err(e) => {
-            let (status, body) = render_error(&e);
-            res.status_code(status);
-            res.render(body);
-        }
-    }
-}
-
-#[handler]
-pub async fn login(req: &mut Request, depot: &mut Depot, res: &mut Response) {
-    let state = match get_state(depot, res) {
-        Some(s) => s,
-        None => return,
-    };
-
-    let req_dto: LoginRequest = match req.parse_json().await {
-        Ok(v) => v,
-        Err(e) => {
-            res.status_code(StatusCode::BAD_REQUEST);
-            res.render(Text::Plain(format!("Invalid request: {}", e)));
-            return;
-        }
-    };
-
-    match state.auth_service.login(&req_dto).await {
-        Ok(response) => {
-            res.render(Json(response));
-        }
-        Err(e) => {
-            let (status, body) = render_error(&e);
-            res.status_code(status);
-            res.render(body);
-        }
-    }
-}
-
-#[handler]
-pub async fn refresh(req: &mut Request, depot: &mut Depot, res: &mut Response) {
-    let state = match get_state(depot, res) {
-        Some(s) => s,
-        None => return,
-    };
-
-    let req_dto: RefreshRequest = match req.parse_json().await {
-        Ok(v) => v,
-        Err(e) => {
-            res.status_code(StatusCode::BAD_REQUEST);
-            res.render(Text::Plain(format!("Invalid request: {}", e)));
-            return;
-        }
-    };
-
-    match state.auth_service.refresh(&req_dto).await {
-        Ok(response) => {
-            res.render(Json(response));
-        }
-        Err(e) => {
-            let (status, body) = render_error(&e);
-            res.status_code(status);
-            res.render(body);
-        }
-    }
-}
-
-#[handler]
-pub async fn logout(req: &mut Request, depot: &mut Depot, res: &mut Response) {
-    let state = match get_state(depot, res) {
-        Some(s) => s,
-        None => return,
-    };
-
-    let auth_header = match req.headers().get("Authorization") {
-        Some(h) => h.to_str().unwrap_or(""),
-        None => {
-            res.status_code(StatusCode::UNAUTHORIZED);
-            res.render(Text::Plain("Missing Authorization header"));
-            return;
-        }
-    };
-
-    let parts: Vec<&str> = auth_header.splitn(2, ' ').collect();
-    if parts.len() != 2 || parts[0] != "Bearer" {
-        res.status_code(StatusCode::UNAUTHORIZED);
-        res.render(Text::Plain("Invalid Authorization header format"));
-        return;
-    }
-
-    let token = parts[1];
-    match state.auth_service.logout(token).await {
-        Ok(_) => {
-            res.render(Json(serde_json::json!({ "success": true })));
-        }
-        Err(e) => {
-            let (status, body) = render_error(&e);
-            res.status_code(status);
-            res.render(body);
-        }
-    }
+    state
+        .auth_service
+        .logout(token, refresh_token.as_deref())
+        .await
+        .map_err(api_error)?;
+    Ok(Json(serde_json::json!({ "success": true })))
 }

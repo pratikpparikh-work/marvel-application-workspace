@@ -4,72 +4,135 @@ use crate::app::Route;
 use crate::components::common::ThemeSwitcher;
 use crate::hooks::use_auth;
 use crate::stores::auth_store::AuthStore;
+use crate::stores::ui_store::use_ui;
+
+const NAV: [(&str, &str); 5] = [
+    ("characters", "Characters"),
+    ("teams", "Teams"),
+    ("powers", "Powers"),
+    ("favorites", "Favorites"),
+    ("rosters", "Rosters"),
+];
+
+fn nav_route(key: &str) -> Route {
+    match key {
+        "teams" => Route::TeamList {},
+        "powers" => Route::PowerList {},
+        "favorites" => Route::FavoriteList {},
+        "rosters" => Route::RosterList {},
+        _ => Route::CharacterList {},
+    }
+}
+
+fn section_of(route: &Route) -> &'static str {
+    match route {
+        Route::TeamList {} | Route::TeamDetail { .. } => "teams",
+        Route::PowerList {} => "powers",
+        Route::FavoriteList {} => "favorites",
+        Route::RosterList {} | Route::RosterDetail { .. } => "rosters",
+        _ => "characters",
+    }
+}
 
 #[component]
 pub fn Header() -> Element {
     let auth = use_auth();
+    let ui = use_ui();
     let router = router();
+    let route = use_route::<Route>();
+    let active = section_of(&route);
+    let user_email = auth
+        .as_ref()
+        .and_then(|a| a.store.read().user.as_ref().map(|u| u.email.clone()));
     let authenticated = auth
         .as_ref()
         .map(|a| a.store.read().is_authenticated())
         .unwrap_or(false);
+    let initial = user_email
+        .as_deref()
+        .and_then(|e| e.chars().next())
+        .map(|c| c.to_ascii_uppercase().to_string())
+        .unwrap_or_else(|| "?".to_string());
 
     rsx! {
         header {
             class: "header",
-            h1 { class: "nav-brand", "Marvel Character Manager" }
+            button {
+                class: "brand",
+                onclick: move |_| {
+                    let _ = router.push(Route::CharacterList {});
+                },
+                span { class: "brand-mark", "M" }
+                span { class: "brand-name", "Marvel" span { class: "brand-sub", "Character Manager" } }
+            }
             nav {
                 class: "nav",
-                a {
-                    class: "nav-link",
-                    onclick: move |_| {
-                        let _ = router.push(Route::CharacterList {});
-                    },
-                    "Characters"
+                aria_label: "Main",
+                for (key, label) in NAV {
+                    a {
+                        key: "{key}",
+                        class: if active == key { "nav-link is-active" } else { "nav-link" },
+                        aria_current: if active == key { "page" } else { "false" },
+                        href: "#",
+                        onclick: move |e: MouseEvent| {
+                            e.prevent_default();
+                            let _ = router.push(nav_route(key));
+                        },
+                        "{label}"
+                    }
                 }
-                a {
-                    class: "nav-link",
+            }
+            div {
+                class: "header-tools",
+                button {
+                    class: "search-trigger compact",
+                    title: "Search (⌘K or /)",
                     onclick: move |_| {
-                        let _ = router.push(Route::TeamList {});
+                        if let Some(mut ui) = ui {
+                            ui.write().palette_open = true;
+                        }
                     },
-                    "Teams"
-                }
-                a {
-                    class: "nav-link",
-                    onclick: move |_| {
-                        let _ = router.push(Route::PowerList {});
-                    },
-                    "Powers"
-                }
-                a {
-                    class: "nav-link",
-                    onclick: move |_| {
-                        let _ = router.push(Route::FavoriteList {});
-                    },
-                    "Favorites"
-                }
-                a {
-                    class: "nav-link",
-                    onclick: move |_| {
-                        let _ = router.push(Route::RosterList {});
-                    },
-                    "Rosters"
+                    span { class: "search-icon", "⌕" }
+                    span { class: "search-label", "Search" }
+                    kbd { "⌘K" }
                 }
                 ThemeSwitcher { compact: Some(true) }
+                button {
+                    class: "icon-btn",
+                    title: "Keyboard shortcuts (?)",
+                    aria_label: "Keyboard shortcuts",
+                    onclick: move |_| {
+                        if let Some(mut ui) = ui {
+                            ui.write().shortcuts_open = true;
+                        }
+                    },
+                    "?"
+                }
                 if authenticated {
-                    a {
-                        class: "nav-link",
-                        onclick: move |_| {
-                            if let Some(a) = auth.as_ref() {
+                    div {
+                        class: "user-chip",
+                        title: user_email.clone().unwrap_or_default(),
+                        span { class: "user-avatar", "{initial}" }
+                        button {
+                            class: "btn btn-ghost btn-sm",
+                            onclick: move |_| {
+                                let Some(a) = auth.as_ref() else {
+                                    let _ = router.push(Route::Login {});
+                                    return;
+                                };
                                 let mut store = a.store;
                                 let mut api_client = a.api_client;
-                                store.with_mut(|s| s.logout());
-                                api_client.with_mut(|a| a.clear_token());
-                                AuthStore::clear_token();
-                            }
-                            let _ = router.push(Route::Login {});
-                        },
-                        "Logout"
+                                let client = api_client.read().clone();
+                                spawn(async move {
+                                    let _ = client.logout().await;
+                                    store.with_mut(|s| s.logout());
+                                    api_client.with_mut(|a| a.clear_token());
+                                    AuthStore::clear_token();
+                                    let _ = router.push(Route::Login {});
+                                });
+                            },
+                            "Sign out"
+                        }
                     }
                 }
             }

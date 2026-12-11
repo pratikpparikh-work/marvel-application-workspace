@@ -2,7 +2,7 @@ use dioxus::prelude::*;
 use dioxus_router::root_router;
 
 use crate::app::Route;
-use crate::components::common::EmptyState;
+use crate::components::common::{EmptyState, SkeletonGrid};
 use crate::components::power::card::PowerCard;
 use crate::hooks::use_api_client;
 use crate::hooks::use_auth;
@@ -44,36 +44,37 @@ pub fn PowerList() -> Element {
         });
     }
 
-    let skeleton_items: Vec<usize> = (0..6).collect();
-
     rsx! {
-        div {
-            class: "power-list",
-            h2 { "Powers" }
+        section {
+            class: "page power-list",
+            header {
+                class: "page-header",
+                div {
+                    h1 { class: "page-title", "Powers" }
+                    p { class: "page-subtitle", "Abilities and power stats across your universe" }
+                }
+            }
             if *loading.read() {
-                div { class: "grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4" }
-                {skeleton_items.iter().map(|i| rsx! {
-                    div { key: "{i}", class: "skeleton-card" }
-                })}
-            } else if let Some(err) = error.read().as_ref() {
+                SkeletonGrid { count: 6, variant: "tile".to_string() }
+            } else if let Some(err) = error.read().clone() {
                 EmptyState {
-                    title: "Error Loading Powers".to_string(),
-                    message: err.clone(),
-                    action_label: None,
-                    on_action: move |_| {},
+                    icon: "⚠".to_string(),
+                    title: "Couldn't load powers".to_string(),
+                    message: err,
                 }
             } else if powers.read().is_empty() {
                 EmptyState {
-                    title: "No Powers Found".to_string(),
-                    message: "There are no powers in the database yet.".to_string(),
-                    action_label: None,
-                    on_action: move |_| {},
+                    icon: "⚡".to_string(),
+                    title: "No powers yet".to_string(),
+                    message: "Powers appear as characters are synced from the Superhero API.".to_string(),
                 }
             } else {
-                div { class: "grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4" }
-                {powers.read().iter().map(|p| rsx! {
-                    PowerCard { key: "{p.id}", power: p.clone() }
-                })}
+                div {
+                    class: "tile-grid",
+                    for p in powers.read().iter().cloned() {
+                        PowerCard { key: "{p.id}", power: p }
+                    }
+                }
             }
         }
     }

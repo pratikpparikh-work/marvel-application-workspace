@@ -89,7 +89,14 @@ pub fn AuthStoreProvider(props: AuthStoreProviderProps) -> Element {
     let auth_store = use_signal(|| {
         let mut store = AuthStore::default();
         if let Some(token) = AuthStore::load_token() {
-            store.token = Some(token);
+            if let Some(claims) = crate::util::decode_token_claims(&token) {
+                store.user = Some(User {
+                    id: claims.sub,
+                    email: claims.email,
+                    role: claims.role,
+                });
+                store.token = Some(token);
+            }
         }
         store
     });

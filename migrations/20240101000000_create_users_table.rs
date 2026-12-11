@@ -1,3 +1,11 @@
+use laravel::db::Transaction;
+
+pub async fn migrate(tx: &mut Transaction<'_>) -> laravel::Result<()> {
+    tx.query(SQL).unprepared().await?;
+    Ok(())
+}
+
+const SQL: &str = r##"
 CREATE EXTENSION IF NOT EXISTS "uuid-ossp";
 CREATE EXTENSION IF NOT EXISTS "pg_trgm";
 
@@ -11,3 +19,4 @@ CREATE TABLE users (
 );
 
 CREATE INDEX idx_users_role ON users(role);
+"##;

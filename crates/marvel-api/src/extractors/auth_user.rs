@@ -1,7 +1,4 @@
-use std::str::FromStr;
-
-use salvo::http::StatusCode;
-use salvo::prelude::*;
+use laravel::axum::extract::FromRequestParts;
 
 use marvel_core::Id;
 
@@ -13,32 +10,29 @@ pub struct AuthUser {
 }
 
 impl AuthUser {
-    pub fn from_depot(depot: &Depot) -> Result<Self, (StatusCode, String)> {
-        let user_id = depot
-            .get::<String>("user_id")
-            .map_err(|_| (StatusCode::UNAUTHORIZED, "not authenticated".to_string()))?;
-        let email = depot
-            .get::<String>("user_email")
-            .map_err(|_| (StatusCode::UNAUTHORIZED, "not authenticated".to_string()))?;
-        let role = depot
-            .get::<String>("user_role")
-            .map_err(|_| (StatusCode::UNAUTHORIZED, "not authenticated".to_string()))?;
-
-        let id = Id::from_str(user_id)
-            .map_err(|e| (StatusCode::UNAUTHORIZED, format!("invalid user id: {}", e)))?;
-
-        Ok(AuthUser {
-            id,
-            email: email.clone(),
-            role: role.clone(),
-        })
-    }
-
     pub fn is_admin(&self) -> bool {
         self.role == "admin"
     }
 
     pub fn is_moderator_or_above(&self) -> bool {
         self.role == "admin" || self.role == "moderator"
+    }
+}
+
+impl<S> FromRequestParts<S> for AuthUser
+where
+    S: Send + Sync,
+{
+    type Rejection = laravel::Error;
+
+    async fn from_request_parts(
+        parts: &mut laravel::axum::http::request::Parts,
+        _state: &S,
+    ) -> Result<Self, Self::Rejection> {
+        parts
+            .extensions
+            .get::<AuthUser>()
+            .cloned()
+            .ok_or_else(|| laravel::abort(401))
     }
 }

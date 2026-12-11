@@ -1,6 +1,10 @@
 [server]
 port = 0  # random port for test isolation
 
+[laravel]
+app_key = "base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
+app_url = "http://localhost"
+
 [database]
 url = "postgres://marvel:marvel@localhost/marvel_test"
 pool_size = 5

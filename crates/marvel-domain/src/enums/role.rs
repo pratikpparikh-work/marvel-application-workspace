@@ -5,9 +5,9 @@ use serde::{Deserialize, Serialize};
 )]
 #[serde(rename_all = "lowercase")]
 pub enum Role {
-    #[default]
     Admin,
     Moderator,
+    #[default]
     User,
 }
 
@@ -75,7 +75,7 @@ mod tests {
 
     #[test]
     fn test_role_default() {
-        assert_eq!(Role::default(), Role::Admin);
+        assert_eq!(Role::default(), Role::User);
     }
 
     #[test]

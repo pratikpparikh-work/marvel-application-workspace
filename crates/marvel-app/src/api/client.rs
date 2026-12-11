@@ -147,21 +147,20 @@ impl ApiClient {
         .await
     }
 
-    pub async fn register(
-        &self,
-        email: &str,
-        password: &str,
-        role: Option<String>,
-    ) -> Result<RegisterResponse, String> {
+    pub async fn register(&self, email: &str, password: &str) -> Result<RegisterResponse, String> {
         self.post(
             "/api/v1/auth/register",
             &RegisterRequest {
                 email: email.to_string(),
                 password: password.to_string(),
-                role,
             },
         )
         .await
+    }
+
+    pub async fn logout(&self) -> Result<serde_json::Value, String> {
+        self.post("/api/v1/auth/logout", &serde_json::json!({}))
+            .await
     }
 
     pub async fn refresh(&self, refresh_token: &str) -> Result<RefreshResponse, String> {
@@ -180,6 +179,45 @@ impl ApiClient {
         limit: u64,
     ) -> Result<Paginated<CharacterResponse>, String> {
         self.get(&format!("/api/v1/characters?page={}&limit={}", page, limit))
+            .await
+    }
+
+    pub async fn search_characters(
+        &self,
+        query: &CharacterQuery,
+    ) -> Result<Paginated<CharacterResponse>, String> {
+        let mut path = format!(
+            "/api/v1/characters?page={}&limit={}",
+            query.page.max(1),
+            query.limit.max(1)
+        );
+        if let Some(search) = query.search.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+            path.push_str(&format!("&search={}", encode_query(search)));
+        }
+        if let Some(alignment) = query.alignment.as_deref().filter(|a| !a.is_empty()) {
+            path.push_str(&format!("&alignment={}", encode_query(alignment)));
+        }
+        if let Some(team_id) = query.team_id.as_deref().filter(|t| !t.is_empty()) {
+            path.push_str(&format!("&team_id={}", encode_query(team_id)));
+        }
+        self.get(&path).await
+    }
+
+    pub async fn search_teams(
+        &self,
+        search: &str,
+        limit: u64,
+    ) -> Result<Paginated<TeamResponse>, String> {
+        self.get(&format!(
+            "/api/v1/teams?page=1&limit={}&search={}",
+            limit.max(1),
+            encode_query(search.trim())
+        ))
+        .await
+    }
+
+    pub async fn sync_search(&self, query: &str) -> Result<Vec<CharacterResponse>, String> {
+        self.get(&format!("/api/v1/sync/search?q={}", encode_query(query.trim())))
             .await
     }
 
@@ -273,17 +311,19 @@ impl ApiClient {
             .await
     }
 
-    pub async fn add_favorite(&self, character_id: &str) -> Result<FavoriteResponse, String> {
-        self.post(
+    pub async fn add_favorite(&self, character_id: &str) -> Result<(), String> {
+        self.post::<serde_json::Value, _>(
             &format!("/api/v1/favorites/{}", character_id),
             &serde_json::json!({}),
         )
         .await
+        .map(|_| ())
     }
 
-    pub async fn remove_favorite(&self, character_id: &str) -> Result<DeleteResponse, String> {
-        self.delete(&format!("/api/v1/favorites/{}", character_id))
+    pub async fn remove_favorite(&self, character_id: &str) -> Result<(), String> {
+        self.delete::<serde_json::Value>(&format!("/api/v1/favorites/{}", character_id))
             .await
+            .map(|_| ())
     }
 
     pub async fn list_rosters(
@@ -334,5 +374,30 @@ impl ApiClient {
             roster_id, character_id
         ))
         .await
+    }
+}
+
+pub fn encode_query(value: &str) -> String {
+    let mut out = String::with_capacity(value.len());
+    for byte in value.bytes() {
+        match byte {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
+                out.push(byte as char)
+            }
+            _ => out.push_str(&format!("%{byte:02X}")),
+        }
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::encode_query;
+
+    #[test]
+    fn encodes_query_values() {
+        assert_eq!(encode_query("spider man"), "spider%20man");
+        assert_eq!(encode_query("a&b=c"), "a%26b%3Dc");
+        assert_eq!(encode_query("Iron-Man_2"), "Iron-Man_2");
     }
 }

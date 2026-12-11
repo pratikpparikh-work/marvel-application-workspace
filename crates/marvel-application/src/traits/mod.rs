@@ -7,6 +7,6 @@ pub use auth::{PasswordHasher, TokenClaims, TokenService};
 pub use cache::Cache;
 pub use repository::{
     AppearanceRepository, CharacterRepository, FavoriteRepository, PowerRepository,
-    RepositoryError, RosterRepository, TeamRepository, UserRepository,
+    RepositoryError, RevokedTokenRepository, RosterRepository, TeamRepository, UserRepository,
 };
 pub use session::SessionStore;

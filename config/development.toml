@@ -1,6 +1,9 @@
 [server]
 workers = 8
 
+[laravel]
+app_url = "http://localhost:8080"
+
 [database]
 pool_size = 20
 

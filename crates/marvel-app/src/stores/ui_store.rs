@@ -4,9 +4,9 @@ const THEME_STORAGE_KEY: &str = "marvel_theme_mode";
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum ThemeMode {
+    #[default]
     Dark,
     Light,
-    #[default]
     System,
 }
 
@@ -54,14 +54,30 @@ impl ThemeMode {
 
     pub fn save(&self) {
         document::eval(&format!(
-            "localStorage.setItem('{}', '{}');",
+            "try {{ localStorage.setItem('{}', '{}'); }} catch (e) {{}}",
             THEME_STORAGE_KEY,
             self.as_str()
         ));
     }
 
     pub fn load() -> Self {
-        ThemeMode::System
+        ThemeMode::Dark
+    }
+
+    pub fn next(&self) -> Self {
+        match self {
+            ThemeMode::Dark => ThemeMode::Light,
+            ThemeMode::Light => ThemeMode::System,
+            ThemeMode::System => ThemeMode::Dark,
+        }
+    }
+
+    pub fn label(&self) -> &'static str {
+        match self {
+            ThemeMode::Dark => "Dark",
+            ThemeMode::Light => "Light",
+            ThemeMode::System => "System",
+        }
     }
 }
 
@@ -69,6 +85,8 @@ impl ThemeMode {
 pub struct UIStore {
     pub sidebar_open: bool,
     pub theme: ThemeMode,
+    pub palette_open: bool,
+    pub shortcuts_open: bool,
 }
 
 impl UIStore {
@@ -92,6 +110,8 @@ pub fn UIStoreProvider(props: UIStoreProviderProps) -> Element {
         UIStore {
             sidebar_open: false,
             theme,
+            palette_open: false,
+            shortcuts_open: false,
         }
     });
     provide_context(ui_store);
@@ -99,13 +119,16 @@ pub fn UIStoreProvider(props: UIStoreProviderProps) -> Element {
     use_effect(move || {
         let mut ui = ui_store;
         spawn(async move {
-            let eval = document::eval(&format!("localStorage.getItem('{}');", THEME_STORAGE_KEY));
+            let eval = document::eval(&format!(
+                "try {{ return localStorage.getItem('{}'); }} catch (e) {{ return null; }}",
+                THEME_STORAGE_KEY
+            ));
             if let Ok(result) = eval.join::<Option<String>>().await {
                 let theme = match result.as_deref() {
                     Some("dark") => ThemeMode::Dark,
                     Some("light") => ThemeMode::Light,
                     Some("system") => ThemeMode::System,
-                    _ => ThemeMode::System,
+                    _ => ThemeMode::Dark,
                 };
                 theme.apply();
                 ui.write().theme = theme;

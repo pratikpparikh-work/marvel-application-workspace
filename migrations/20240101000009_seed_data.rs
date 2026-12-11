@@ -1,3 +1,11 @@
+use laravel::db::Transaction;
+
+pub async fn migrate(tx: &mut Transaction<'_>) -> laravel::Result<()> {
+    tx.query(SQL).unprepared().await?;
+    Ok(())
+}
+
+const SQL: &str = r##"
 -- Seed data for Marvel Character Application
 -- This migration inserts sample data for testing the application
 
@@ -134,3 +142,4 @@ INSERT INTO roster_characters (roster_id, character_id) VALUES
     ((SELECT id FROM roster), (SELECT id FROM iron_man)),
     ((SELECT id FROM roster), (SELECT id FROM captain_america)),
     ((SELECT id FROM roster), (SELECT id FROM thor));
+"##;
