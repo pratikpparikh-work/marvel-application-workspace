@@ -74,9 +74,9 @@ dev-api-watch:
 dev-app:
     cargo run -p marvel-app --no-default-features --features desktop
 
-# Start the Dioxus web dev server
+# Start the Dioxus web dev server (requires dioxus-cli matching the dioxus version: cargo binstall dioxus-cli@0.8.0-alpha.4)
 dev-app-web:
-    cargo run -p marvel-app
+    dx serve --platform web -p marvel-app
 
 # --- CLI ---
 
