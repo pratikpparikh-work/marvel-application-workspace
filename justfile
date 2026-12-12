@@ -70,13 +70,13 @@ dev-api:
 dev-api-watch:
     cargo watch -x "run -p marvel-api"
 
-# Start the Dioxus desktop app
+# Start the Dioxus desktop app (dx bundles the CSS/assets; plain cargo run starts with no styles)
 dev-app:
-    cargo run -p marvel-app --no-default-features --features desktop
+    dx serve --platform desktop -p marvel-app
 
 # Start the Dioxus web dev server (requires dioxus-cli matching the dioxus version: cargo binstall dioxus-cli@0.8.0-alpha.4)
 dev-app-web:
-    dx serve --platform web -p marvel-app
+    dx serve --platform web -p marvel-app --port 3000
 
 # --- CLI ---
 
@@ -95,7 +95,7 @@ cli-watch:
 # Start both API and frontend
 dev:
     cargo run -p marvel-api &
-    cargo run -p marvel-app --no-default-features --features desktop
+    dx serve --platform desktop -p marvel-app
 
 # --- Database ---
 
