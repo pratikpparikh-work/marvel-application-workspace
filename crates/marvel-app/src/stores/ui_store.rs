@@ -104,7 +104,7 @@ pub struct UIStoreProviderProps {
 
 #[component]
 pub fn UIStoreProvider(props: UIStoreProviderProps) -> Element {
-    let ui_store = use_signal(|| {
+    let ui_store = crate::util::use_root_signal(|| {
         let theme = ThemeMode::load();
         theme.apply();
         UIStore {

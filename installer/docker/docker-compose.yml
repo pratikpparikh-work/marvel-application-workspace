@@ -9,7 +9,6 @@ services:
       - "5432:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
-      - ../../migrations:/docker-entrypoint-initdb.d
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U marvel"]
       interval: 5s
@@ -20,6 +19,7 @@ services:
     build:
       context: ../..
       dockerfile: installer/docker/Dockerfile
+    command: ["sh", "-c", "marvel-api migrate --force && exec marvel-api"]
     ports:
       - "8080:8080"
     environment:

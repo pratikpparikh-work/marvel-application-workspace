@@ -143,3 +143,7 @@ mod tests {
         assert!(!matches_query("Thor", "loki"));
     }
 }
+
+pub fn use_root_signal<T: 'static>(init: impl FnOnce() -> T) -> Signal<T> {
+    use_hook(|| Signal::new_in_scope(init(), ScopeId::ROOT))
+}
