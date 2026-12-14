@@ -10,9 +10,12 @@ The application is at a Minimum Viable Product (MVP) stage with full CRUD functi
 
 | Feature | Status | Notes |
 |---------|--------|-------|
-| User registration & login | ✅ | JWT + Argon2id |
+| User registration & login | ✅ | PQC tokens (ML-DSA-44) + Argon2id |
+| Logout / token revocation | ✅ | Revoked token hashes stored in `revoked_tokens` |
 | Token refresh | ✅ | 7-day refresh tokens |
-| Character CRUD | ✅ | Full create, read, update, delete |
+| Character CRUD | ⚠️ | Read, update, delete. No `POST /characters` route yet; characters come from sync and seed data |
+| Character images | ✅ | `image_url` imported by SuperheroAPI sync; shown as portraits in the UI |
+| SuperheroAPI sync | ✅ | By ID or search, idempotent on `external_id`; also via `marvel-cli` |
 | Character search | ✅ | By alias/real name |
 | Character filtering | ✅ | By team, power, alignment, media type |
 | Character powers | ✅ | View associated powers |
@@ -22,17 +25,18 @@ The application is at a Minimum Viable Product (MVP) stage with full CRUD functi
 | Favorites | ✅ | Add/remove characters, list favorites |
 | Custom rosters | ✅ | Create, list, add/remove characters, delete |
 | Pagination | ✅ | Page + limit (max 100) |
-| Rate limiting | ✅ | Per-IP, configurable |
-| Caching | ✅ | Moka (default), Redis (optional) |
-| Database migrations | ✅ | SQLx migrations with seed data |
+| Rate limiting | ✅ | Per-IP, 60/min + 10 burst (config not yet applied) |
+| Caching | ⚠️ | Moka cache constructed but not used by services |
+| Database migrations | ✅ | Laravel-Rust forward-only Rust migrations with seed data; run on API container start |
 | Docker deployment | ✅ | Docker Compose (postgres, api, frontend) |
 | Systemd deployment | ✅ | Install script + service file |
-| Web frontend | ✅ | Dioxus WASM |
-| Desktop frontend | ✅ | Dioxus desktop |
+| Web frontend | ✅ | Dioxus WASM (`dx serve`, port 3000) |
+| Desktop frontend | ✅ | Dioxus desktop (`dx serve --platform desktop`) |
+| Modern UI | ✅ | Command palette, shortcuts, light/dark theme, undo toasts, team and roster detail pages |
 | Health check | ✅ | `GET /api/v1/health` |
 | Structured logging | ✅ | JSON/Pretty format, configurable level |
 | Error handling | ✅ | Structured error responses with codes |
-| ACME/TLS | ✅ | Optional, configurable |
+| ACME/TLS | ❌ | Settings exist, not implemented; terminate TLS at a reverse proxy |
 
 ### Seeded Data
 
@@ -124,11 +128,11 @@ The application ships with seed data including:
 - **Details**: View power details, see associated characters
 - **Impact**: Medium — feature completeness
 
-### Character Image Support
+### Character Image Upload
 
-- **Status**: Not started
+- **Status**: Partly done
 - **Description**: Upload and display character images
-- **Details**: Image upload endpoint, image storage, image display in UI
+- **Details**: Synced characters already get `image_url` from SuperheroAPI and the UI shows them. Still missing: an upload endpoint and image storage for non-synced characters
 - **Impact**: Medium — feature completeness
 
 ### User Profile Management
@@ -199,10 +203,14 @@ The application ships with seed data including:
 |------|-------------|----------|
 | RBAC not enforced | Roles not checked at handler level | High |
 | No cache invalidation | Cache entries expire by TTL only | Medium |
-| No token revocation | JWT tokens valid until expiry | Medium |
-| Default JWT secret | Must be changed for production | High |
+| Missing `POST /characters` | No way to create a character except sync; `ApiClient::create_character` is unused | Medium |
+| Config not applied | `rate_limit`, `cache`, `server.workers`, `acme` settings are loaded but unused | Medium |
+| Cache unused | `MokaCache` is built but no service reads or writes it | Medium |
+| Revoked tokens never purged | `revoked_tokens` grows until cleaned by hand | Low |
+| Ephemeral PQC keys by default | Restart logs everyone out; multi-instance needs persistent keys | High |
+| Integration tests not wired | `test/integration/*.rs` isn't part of any Cargo target | Medium |
 | Seeded admin password | Placeholder hash, not a real password | High |
-| CORS not configurable | Currently allows all origins | Medium |
+| No explicit CORS handling | Relies on framework defaults | Medium |
 | No request IDs | Log correlation is difficult | Low |
 | No health check for dependencies | Only checks database | Low |
 

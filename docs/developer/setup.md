@@ -9,8 +9,11 @@ This guide covers everything needed to set up a local development environment fo
 | Rust | 1.100.1 | Backend and frontend compilation |
 | Docker | 20.10+ | PostgreSQL containers |
 | PostgreSQL | 16 | Database (via Docker or native) |
-| sqlx CLI | 0.9+ | Database migrations |
 | just | 1.0+ | Task runner |
+| dioxus-cli (`dx`) | 0.8.0-alpha.4 (exact) | Runs and bundles the frontend (web and desktop) |
+| wasm32 target | - | Web frontend builds |
+
+Migrations need no extra tool: they are built into `marvel-api` (see the [Migration Guide](../operator/migrations.md)).
 
 ### Installing Rust
 
@@ -36,10 +39,14 @@ sudo apt install just
 cargo install just
 ```
 
-### Installing sqlx CLI
+### Installing the Dioxus CLI
+
+The `dx` version must match the Dioxus version in `Cargo.toml`:
 
 ```bash
-cargo install sqlx-cli --no-default-features --features postgres
+cargo install cargo-binstall
+cargo binstall dioxus-cli@0.8.0-alpha.4
+rustup target add wasm32-unknown-unknown
 ```
 
 ### Installing Docker
@@ -60,16 +67,18 @@ cd 3-layer-application
 ### Option A: Docker (Recommended for Development)
 
 ```bash
-just docker-up
+just db-up
 ```
 
-This starts a PostgreSQL 16 container with:
+This starts only the PostgreSQL 16 container from `installer/docker/docker-compose.yml`, with:
 - Database: `marvel`
 - User: `marvel`
 - Password: `marvel`
 - Port: 5432
 
-The migrations are mounted from the `migrations/` directory into the container's `/docker-entrypoint-initdb.d/`, so they run automatically on first start.
+The database starts empty. Run `just migrate` (below) to create the schema and seed data.
+
+> `just docker-up` starts the **whole** stack (PostgreSQL, the API on 8080 and the nginx frontend on 8081). Don't use it together with `just dev-api`: both want port 8080.
 
 ### Option B: Native PostgreSQL
 
@@ -110,7 +119,7 @@ MARVEL_AUTH__PQC_ALGORITHM=ml-dsa
 just migrate
 ```
 
-This runs all pending migrations in the `migrations/` directory. The migrations create:
+This builds `marvel-api` and runs every pending migration from `migrations/*.rs`. The migrations create:
 
 1. `users` table
 2. `teams` table
@@ -122,6 +131,8 @@ This runs all pending migrations in the `migrations/` directory. The migrations 
 8. `custom_rosters` table
 9. `roster_characters` junction table
 10. Seed data (teams, powers, characters, appearances, admin user, favorites, roster)
+11. `characters.image_url` and `characters.external_id` columns
+12. `revoked_tokens` table (used by logout)
 
 ## Verifying Installation
 
@@ -150,11 +161,12 @@ crates/
 ├── marvel-domain/        # Domain entities, value objects, enums
 ├── marvel-application/   # Application services, DTOs, validation, traits
 ├── marvel-infrastructure/ # PostgreSQL repos, cache, auth, config
-├── marvel-api/            # Salvo backend server (presentation)
-└── marvel-app/            # Dioxus frontend (presentation)
-migrations/                 # SQL migration files
+├── marvel-api/            # Laravel-Rust backend server (presentation)
+├── marvel-app/            # Dioxus frontend (presentation)
+└── marvel-cli/            # CLI for syncing characters via the API
+migrations/                 # Rust migration files (embedded in marvel-api)
 installer/                  # Docker, systemd, install scripts
-test/                       # Integration tests
+test/                       # Integration test sources, fixtures, Python e2e scripts
 config/                     # TOML configuration files
 docs/                       # Documentation
 ```

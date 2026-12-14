@@ -212,9 +212,9 @@ marvel-cli (clap + reqwest)
     │
     │ HTTP (REST API)
     ▼
-marvel-api (Salvo server)
+marvel-api (Laravel-Rust server)
     │
-    │ SQL (SQLx)
+    │ SQL (Laravel-Rust DB layer)
     ▼
 PostgreSQL
 ```

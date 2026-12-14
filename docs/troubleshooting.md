@@ -5,12 +5,14 @@ Common issues and solutions for the Marvel Character Manager.
 ## Table of Contents
 
 - [Database Connection Failures](#database-connection-failures)
-- [JWT Secret Warnings](#jwt-secret-warnings)
+- [PQC Token Configuration](#pqc-token-configuration)
+- [Logged Out After the API Restarts (HTTP 401)](#logged-out-after-the-api-restarts-http-401)
 - [Migration Errors](#migration-errors)
 - [Rate Limit Issues (HTTP 429)](#rate-limit-issues-http-429)
 - [CORS Errors](#cors-errors)
 - [Frontend Can't Connect to API](#frontend-cant-connect-to-api)
 - [Desktop App CSS Not Loading](#desktop-app-css-not-loading)
+- [No Way to Create a Character](#no-way-to-create-a-character)
 - [Password Validation Errors](#password-validation-errors)
 - [Character Not Found Errors](#character-not-found-errors)
 - [Permission Denied Errors](#permission-denied-errors)
@@ -35,7 +37,7 @@ error: connection refused to server
 ### Causes & Solutions
 
 1. **PostgreSQL not running**
-   - Start PostgreSQL: `just docker-up`
+   - Start PostgreSQL: `just db-up` (database only) or `just docker-up` (full stack)
    - Or start manually: `pg_ctl -D /usr/local/var/postgres start`
 
 2. **Wrong database URL**
@@ -72,7 +74,7 @@ docker logs marvel-postgres
 ### Symptom
 
 ```
-PQC signing keys not configured — auto-generating ephemeral keys
+No PQC signing keys configured, generating new ML-DSA-44 key pair
 ```
 
 ### Cause
@@ -96,7 +98,27 @@ MARVEL_AUTH__PQC_ALGORITHM=ml-dsa
 
 ### Note
 
-Auto-generated keys are sufficient for development. For production, provide persistent keys to avoid token invalidation on restart.
+Auto-generated keys are sufficient for development. For production, provide persistent keys to avoid token invalidation on restart. With more than one API instance, persistent keys are **required**: each instance would otherwise sign with its own key and reject tokens issued by the others.
+
+---
+
+## Logged Out After the API Restarts (HTTP 401)
+
+### Symptom
+
+- Every request returns 401 after `just dev-api` restarts or the `api` container is recreated
+- The UI suddenly shows the login page
+- The API log shows `rejected bearer token` warnings with the verification error
+
+### Cause
+
+Without configured PQC signing keys, the API generates a new key pair at every start. Tokens signed by the previous key no longer verify.
+
+### Solution
+
+- Development: log in again.
+- Production: set `MARVEL_AUTH__PQC_SIGNING_PRIVATE_KEY` and `MARVEL_AUTH__PQC_SIGNING_PUBLIC_KEY` (see above).
+- A 401 for a single token after logout is expected: logout stores the token's hash in the `revoked_tokens` table.
 
 ---
 
@@ -117,28 +139,31 @@ error: column "x" does not exist
 ### Causes & Solutions
 
 1. **Migrations not applied**
-   - Run: `just migrate`
-   - Or manually: `sqlx migrate run`
+   - Local: `just migrate`
+   - Docker Compose: the `api` container runs `marvel-api migrate --force` on every start. Restart it with `docker-compose -f installer/docker/docker-compose.yml restart api`.
+   - Systemd: run `marvel-api migrate --force`, then restart the service.
 
-2. **Migration files missing**
-   - Ensure `migrations/` directory exists and contains `.sql` files
-   - The migrations directory is mounted in Docker Compose at `../../migrations:/docker-entrypoint-initdb.d`
+2. **New migration file isn't picked up**
+   - Migrations are compiled into `marvel-api`. Rebuild (`cargo build -p marvel-api`), or rebuild the image (`docker-compose ... up -d --build api`).
 
-3. **Migration already applied (conflict)**
+3. **API container exits right after starting**
+   - A migration failed. Check `docker-compose -f installer/docker/docker-compose.yml logs api`.
+
+4. **Migration already applied (conflict)**
    - Check status: `just migrate-status`
    - Migrations only run forward; add a new migration to undo a change
 
-4. **Database out of sync**
+5. **Database out of sync**
    - Reset: `just migrate-reset` (drops and recreates all tables)
 
 ### Debug
 
 ```bash
 # Check migration status
-sqlx migrate info
+just migrate-status
 
-# Run migrations with verbose output
-MARVEL_ENV=development sqlx migrate run --source migrations -v
+# See what the database recorded
+psql -U marvel -d marvel -c "SELECT migration, batch FROM migrations ORDER BY migration;"
 ```
 
 ---
@@ -153,20 +178,16 @@ HTTP 429: Rate limit exceeded
 
 ### Cause
 
-The per-IP rate limiter has exceeded its quota. Default: 60 requests per minute + 10 burst.
+The per-IP rate limiter has exceeded its quota: 60 requests per minute + 10 burst, per client IP, in a fixed one-minute window.
 
 ### Solutions
 
-1. **Increase rate limits** (environment variables):
-
-   ```bash
-   MARVEL_RATE_LIMIT__REQUESTS_PER_MINUTE=120
-   MARVEL_RATE_LIMIT__BURST=20
-   ```
+1. **Limits are currently fixed in code**:
+   - `crates/marvel-api/src/middleware/rate_limit.rs` uses 60 + 10. The `MARVEL_RATE_LIMIT__*` settings are loaded but not yet applied, so changing them has no effect.
 
 2. **Check for runaway clients**:
-   - The rate limiter uses `X-Forwarded-For` header or falls back to `"unknown"`
-   - Behind a proxy, ensure `X-Forwarded-For` is set correctly
+   - The rate limiter keys on the request's client IP as the framework reports it
+   - Behind a reverse proxy, every client may share the proxy's IP. Rate-limit at the proxy instead.
 
 3. **Production tuning**:
    - See [Scaling Guide](operator/scaling.md) for rate limit tuning
@@ -178,7 +199,7 @@ The per-IP rate limiter has exceeded its quota. Default: 60 requests per minute 
 ### Symptom
 
 ```
-Access to fetch at 'http://localhost:8080/api/v1/...' from origin 'http://localhost:8081' has been blocked by CORS policy
+Access to fetch at 'http://localhost:8080/api/v1/...' from origin 'http://localhost:3000' has been blocked by CORS policy
 ```
 
 ### Cause
@@ -187,9 +208,9 @@ The frontend is making requests to a different origin than the API server.
 
 ### Solutions
 
-1. **Ensure API server allows CORS**:
-   - The Salvo server should have CORS middleware configured
-   - Check `crates/marvel-api/src/app.rs` for CORS configuration
+1. **Check the API's CORS headers**:
+   - This repository has no CORS middleware of its own; cross-origin behaviour comes from the Laravel-Rust framework's defaults
+   - Test with the `curl` command at the end of this guide and look for `access-control-allow-origin`
 
 2. **Use same origin**:
    - Run both on the same port (e.g., via proxy)
@@ -213,21 +234,23 @@ The frontend is making requests to a different origin than the API server.
 ### Causes & Solutions
 
 1. **Context not provided to Router children**:
-   - The `AuthStoreProvider`, `UIStoreProvider`, and `ToastProvider` must wrap the `Router` component, not be siblings
-   - Fix: Ensure providers are nested in `app.rs`:
+   - The providers must wrap the `Router` component, not be siblings. `app.rs` nests them like this:
      ```rust
      rsx! {
-         AuthStoreProvider {
-             UIStoreProvider {
+         AppStylesheet {}
+         UIStoreProvider {
+             AuthStoreProvider {
                  ToastProvider {
-                     Header {}
-                     Router::<Route> {}
-                     Footer {}
+                     LibraryProvider {
+                         Router::<Route> {}
+                         ToastViewport {}
+                     }
                  }
              }
          }
      }
      ```
+   - Provider state must be created with `util::use_root_signal` (a signal owned by the root scope), not `use_signal`. A plain `use_signal` in a provider can be dropped when the route changes, which shows up as a sudden logout or "UNAUTHORIZED" with correct credentials.
 
 2. **Wrong API URL**:
    - Set `MARVEL_API_URL` environment variable
@@ -239,10 +262,9 @@ The frontend is making requests to a different origin than the API server.
    - Start the API: `just dev-api`
    - Check health: `curl http://localhost:8080/api/v1/health`
 
-4. **CORS not configured**:
-   - Ensure CORS middleware is added to the API router
-   - Check `crates/marvel-api/src/app.rs` for CORS configuration
-   - Test with: `curl -D - http://localhost:8080/api/v1/health`
+4. **CORS**:
+   - See [CORS Errors](#cors-errors)
+   - Test with: `curl -D - -H "Origin: http://localhost:3000" http://localhost:8080/api/v1/health`
 
 5. **Desktop app CSS 404**:
    - Ensure `document::Link` in `app.rs` uses `asset!()` for CSS inclusion
@@ -261,16 +283,28 @@ The frontend is making requests to a different origin than the API server.
 
 1. **CSS not bundled**:
    - Ensure `assets/css/main.css` exists
-   - The `document::Link` component in `app.rs` uses `asset!("/assets/css/main.css")` to bundle CSS at compile time
+   - The `document::Link` component in `app.rs` uses `asset!("/assets/css/main.css")`; assets are bundled by the Dioxus CLI
    - The `asset` feature must be enabled on the `dioxus` dependency
 
-2. **Desktop CSS not injected**:
-   - For desktop builds, `main.rs` uses `with_custom_head` to inject the CSS link
-   - Ensure the `desktop` feature is enabled: `cargo run -p marvel-app --no-default-features --features desktop`
+2. **App started with `cargo run`**:
+   - `cargo run -p marvel-app` doesn't run the asset bundler, so the window opens unstyled
+   - Start it with `just dev-app` (`dx serve --platform desktop -p marvel-app`)
 
 3. **Rebuild after CSS changes**:
-   - CSS is bundled at compile time by `manganis`
-   - After changing CSS files, rebuild the app
+   - CSS is bundled by `dx` via `manganis`
+   - After changing CSS files, let `dx serve` rebuild, or restart it
+
+---
+
+## No Way to Create a Character
+
+### Symptom
+
+There is no "new character" action in the UI, and `POST /api/v1/characters` returns 404 or 405.
+
+### Cause
+
+The API has no create route for characters. Characters are added through SuperheroAPI sync: in the UI, open search (⌘K) and choose **Search the Superhero API**; or use `GET /api/v1/sync/search`, `GET /api/v1/sync/id/{id}`, or the CLI. Editing and deleting work. (`ApiClient::create_character` exists in the frontend but nothing calls it.)
 
 ---
 
@@ -406,7 +440,7 @@ If the frontend Docker build fails with:
 error: This wasm target is unsupported by mio
 ```
 
-This is caused by the `dioxus` workspace dependency including the `server` feature, which enables `tokio` with `mio`. The fix is documented in [Build Guide](../developer/build.md).
+This is caused by the `dioxus` workspace dependency including the `server` feature, which enables `tokio` with `mio`. The fix is documented in [Build Guide](developer/build.md).
 
 ### Symptom
 
@@ -450,10 +484,7 @@ CORS headers not configured on the API server, or CORS configuration is invalid.
 
 ### Solution
 
-1. Verify CORS is configured in `crates/marvel-api/src/app.rs`:
-   - `allow_origin(Any)` or specific origins
-   - `allow_headers(vec!["Content-Type", "Authorization"])`
-   - Do NOT use `allow_credentials(true)` with `allow_origin(Any)` — this is invalid
+1. The repository adds no CORS middleware; responses carry whatever the Laravel-Rust framework sends by default. If a browser origin is blocked, add CORS handling in `crates/marvel-api/src/bootstrap.rs` (`with_middleware`), allowing the `Content-Type` and `Authorization` headers.
 
 2. Check API logs for CORS errors:
    ```bash
@@ -463,7 +494,7 @@ CORS headers not configured on the API server, or CORS configuration is invalid.
 3. Test CORS headers:
    ```bash
    curl -D - -o /dev/null -X POST http://localhost:8080/api/v1/auth/register \
-     -H "Origin: http://localhost:8081" \
+     -H "Origin: http://localhost:3000" \
      -H "Content-Type: application/json" \
      -d '{"email":"test@test.com","password":"TestPass123"}'
    ```

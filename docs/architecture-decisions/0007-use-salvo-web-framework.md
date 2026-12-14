@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted
+Superseded by [ADR-0009](0009-use-laravel-rust.md) (2026-12). The API now runs on Laravel-Rust; this record is kept for history.
 
 ## Context
 

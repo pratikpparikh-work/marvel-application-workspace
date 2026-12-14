@@ -54,8 +54,10 @@ Upon successful login:
 ## Logging Out
 
 1. Click **Logout** in the header navigation
-2. Your session is cleared
-3. You are redirected to the **Login** page
+2. The app asks the API to revoke your token, so it can't be reused
+3. Your session is cleared and you are redirected to the **Login** page
+
+If the API restarts without persistent signing keys, every session ends and you'll be asked to log in again.
 
 ## Token Management
 

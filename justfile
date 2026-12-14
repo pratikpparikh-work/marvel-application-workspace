@@ -133,7 +133,11 @@ route-list:
 
 # --- Docker ---
 
-# Start PostgreSQL and Redis via Docker Compose
+# Start only PostgreSQL via Docker Compose (for local development with `just dev-api`)
+db-up:
+    docker-compose -f installer/docker/docker-compose.yml up -d postgres
+
+# Start the full containerized stack: PostgreSQL, API (runs pending migrations on start), nginx frontend
 docker-up:
     docker-compose -f installer/docker/docker-compose.yml up -d
 
@@ -157,8 +161,8 @@ uninstall:
     rm -f /usr/local/bin/marvel-api /usr/local/bin/marvel-app
 
 # --- Offline Fallback (no network required for cached deps) ---
-# Uses axum instead of Salvo, dashmap instead of Moka, config crate instead of Figment,
-# and manual signal-based routing instead of dioxus-router.
+# Checks the build with marvel-infrastructure's `offline` feature (DashMap cache flag).
+# Note: no code selects the cache by this flag yet; AppState always builds MokaCache.
 offline-check:
     cargo check --workspace --features offline
 

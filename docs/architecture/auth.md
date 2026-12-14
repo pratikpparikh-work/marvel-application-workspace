@@ -20,10 +20,16 @@ The application uses **PQC (Post-Quantum Cryptography) tokens** for authenticati
    ↓
 6. Client sends access token in Authorization header for subsequent requests
    ↓
-7. Server validates token signature and expiration on each request
+7. Server validates token signature and expiration on each request,
+   and rejects tokens whose hash is in revoked_tokens
    ↓
 8. When access token expires, client uses refresh token to get new access token
+   (a revoked refresh token is rejected)
+   ↓
+9. On logout, the access token (and the refresh token, if sent) is revoked
 ```
+
+Registration always creates a `user`-role account; the request has no role field.
 
 ## Password Hashing
 
@@ -208,16 +214,12 @@ Located at `crates/marvel-api/src/middleware/auth.rs`.
 1. Extracts `Authorization` header
 2. Validates format: `Bearer <token>`
 3. Calls `auth_service.verify_token(token)`
-4. On success: inserts `user_id`, `user_email`, `user_role` into the request depot
-5. On failure: returns 401 Unauthorized
+4. On success: inserts an `AuthUser { id, email, role }` into the request extensions (handlers read it through the `AuthUser` extractor)
+5. On failure: logs `rejected bearer token` at `warn` with the reason and returns 401 Unauthorized
 
-**Applied to**: All routes except health check, register, login, and refresh.
+**Applied to**: The protected route group, which is every route except health, register, login, refresh and logout. Logout reads the bearer token itself and returns 401 without one.
 
-### SessionMiddleware
-
-Located at `crates/marvel-api/src/middleware/session.rs`.
-
-**Behavior**: Currently a pass-through middleware that calls `ctrl.call_next()`. Designed for future session management features.
+Implemented as a Laravel-Rust middleware function (`#[laravel::http::middleware]`) that receives `Inject<AppState>`.
 
 ## PQC Configuration
 
@@ -247,9 +249,9 @@ If no PQC signing keys are configured, the server generates new keys at startup:
 |-------|-------|
 | Email | `admin@marvel-app.example.com` |
 | Role | `admin` |
-| Password Hash | Placeholder Argon2id hash (not a real password) |
+| Password Hash | Placeholder Argon2id hash (no known password) |
 
-The seeded admin password hash is `$argon2id$v=19$m=65536,t=3,p=4$AAAAAAAAAAAAAAAAAAAAAA$b3JmYW50aHJlYXRlZCBoYXNoIGZvciBzZWVkaW5n` — this is not a valid hash for any real password and exists only to seed the admin user record.
+The seeded admin password hash in `20240101000009_seed_data.rs` is a placeholder with no known password. It exists only to seed the admin user record; you can't log in as this user until you set a real hash in the database.
 
 ### Security Note
 
@@ -258,9 +260,9 @@ The default admin user should have its password updated immediately after first 
 ## Security Considerations
 
 1. **Token storage**: The frontend stores tokens in local storage. For production, consider using HTTP-only cookies for better security.
-2. **Token revocation**: The current `revoke_token` implementation is a no-op. Tokens remain valid until they expire.
+2. **Token revocation**: Logout stores SHA-256 hashes of the access token (and the refresh token, if sent) in `revoked_tokens` with their expiry. Verification and refresh reject revoked tokens. Expired rows are not purged automatically yet.
 3. **Role enforcement**: Roles are not currently enforced at the handler level.
 4. **Password requirements**: Minimum 8 characters, maximum 128 characters. Must contain uppercase, lowercase, and digit.
 5. **Rate limiting**: Applied to all endpoints to prevent brute-force attacks.
-6. **HTTPS**: In production, TLS should be enabled via ACME/Let's Encrypt or a reverse proxy.
-7. **PQC key management**: Private signing keys should be provided via environment variables or config files in production. Auto-generated keys are ephemeral and lost on restart.
+6. **HTTPS**: In production, terminate TLS at a reverse proxy. The `[acme]` settings exist but the API doesn't implement ACME.
+7. **PQC key management**: Private signing keys should be provided via environment variables or config files in production. Auto-generated keys are ephemeral: every restart invalidates all tokens, and separate API instances can't verify each other's tokens.

@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted
+Accepted. The driver and migration tooling (SQLx) were superseded by [ADR-0009](0009-use-laravel-rust.md): the database layer and migrations now come from Laravel-Rust. The choice of PostgreSQL 16 stands.
 
 ## Context
 

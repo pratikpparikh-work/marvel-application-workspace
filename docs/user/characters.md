@@ -7,24 +7,20 @@ This guide covers browsing, searching, filtering, and managing characters.
 ### Accessing the Characters Page
 
 1. Click **Characters** in the header navigation
-2. Or click **Browse Characters** from the HomePage
+2. Or press `g` then `c`, or pick *Characters* in the command palette (⌘K)
 
 The characters page displays all characters in a responsive grid layout.
 
 ### Character Card
 
-Each character is displayed as a card with:
-- **Alias** (e.g., "Spider-Man") — large text
-- **Real Name** (e.g., "Peter Parker") — smaller, muted text
-- **Alignment Badge** — colored badge showing alignment:
-  - Hero (blue badge)
-  - Villain (red badge)
-  - Anti-Hero (purple badge)
-- **Status Badge** — colored badge showing status:
-  - Active (green badge)
-  - Retired (yellow badge)
-  - Deceased (gray badge)
-- **Favorite Button** (★) — click to add/remove from favorites
+Each character is displayed as a portrait card with:
+- **Portrait** — the SuperheroAPI image, or the character's initials on a coloured card when there is none
+- **Alias** (e.g., "Spider-Man") and **Real Name**
+- **Alignment Badge** — Hero, Villain or Anti-hero
+- **♥** — add/remove from favorites
+- **+** — add to a roster
+
+![Character gallery](images/1-gallery-dark.jpg)
 
 ### Loading State
 
@@ -36,7 +32,9 @@ If no characters match your filters, an empty state message is displayed.
 
 ## Searching and Filtering
 
-The characters list supports the following filters (via query parameters):
+In the UI, the gallery has a **Filter by name** box and **All / Heroes / Villains / Anti-heroes** buttons. For search across characters, teams and rosters, use the command palette (⌘K); see the [App Tour](app-tour.md#command-palette-search-everything).
+
+The API's `GET /characters` supports these query parameters:
 
 | Filter | Description |
 |--------|-------------|
@@ -68,9 +66,11 @@ The character detail page shows:
 - **Description** (if available)
 - **Affiliation** (team name, if assigned)
 - **Appearances count**
-- **Powers** list (name and category)
+- **Powers** list and, for synced characters, **Power Stats** bars
+- **Favorite** and **+ Add to roster** buttons
+- **Your rosters** that include the character
 - **Edit** button — opens the character form
-- **Delete** button — opens a confirmation modal
+- **Delete** button — deletes with a 5-second undo (no confirmation dialog)
 
 ### Loading State
 
@@ -119,8 +119,8 @@ If the character cannot be loaded, an error message is displayed.
 
 1. Navigate to the character detail page
 2. Click the **Delete** button
-3. A confirmation modal appears: "Are you sure you want to delete this character?"
-4. Click **Delete** to confirm or **Cancel** to abort
+3. The character disappears and a toast says *Deleted …* with **UNDO**
+4. Click **UNDO** within 5 seconds to keep the character. The delete request is only sent to the API after the 5 seconds pass.
 
 ### Consequences
 
@@ -132,8 +132,8 @@ If the character cannot be loaded, an error message is displayed.
 
 ## Managing Favorites from Characters
 
-- Click the ★ **Favorite** button on any character card to add it to your favorites
-- A success toast notification appears
+- Click ♥ on any character card, or **Favorite** on the detail page
+- Removing a favorite shows an undo toast
 - If the operation fails, an error toast appears with details
 
 ## Syncing Characters from SuperheroAPI

@@ -57,21 +57,26 @@ cargo build -p marvel-app --target wasm32-unknown-unknown --release
 
 > **Note**: The `marvel-app` crate uses target-specific dependencies for `reqwest`. On `wasm32` targets, `reqwest` is built with `default-features = false` (no TLS — uses the browser's built-in HTTPS). On native targets, it uses the workspace default with `rustls`. Additionally, the `dioxus` workspace dependency no longer enables the `server` feature (which pulls in `tokio`/`mio` that are incompatible with `wasm32`).
 
+For a deployable web bundle (HTML, JS glue, WASM and hashed CSS), use the Dioxus CLI as the frontend Dockerfile does:
+
+```bash
+dx bundle -p marvel-app --platform web --out-dir dist
+# static files are in dist/public/
+```
+
+`MARVEL_API_URL` is compiled in. Set it in the environment of this command if the API isn't at `http://localhost:8080`.
+
 ### Desktop
 
 ```bash
-# Build and run desktop app
-cargo run -p marvel-app --no-default-features --features desktop
+# Run during development
+dx serve --platform desktop -p marvel-app
+
+# Produce a desktop bundle
+dx bundle -p marvel-app --platform desktop --release
 ```
 
-The desktop binary will be at `target/release/marvel-app`.
-
-### Web Server (SSR)
-
-```bash
-# Default build (web features enabled by default)
-cargo run -p marvel-app
-```
+Use `dx`, not `cargo run`: `cargo run` skips asset bundling and the window opens without styles.
 
 ## Docker Builds
 
@@ -94,12 +99,11 @@ docker build -f installer/docker/Dockerfile.frontend -t marvel-app .
 ```
 
 The frontend Dockerfile:
-1. **Builder stage**: `rust:latest` with `wasm32-unknown-unknown` target and `wasm-bindgen-cli`
-2. Builds WASM: `cargo build -p marvel-app --target wasm32-unknown-unknown --release`
-3. Generates JS glue: `wasm-bindgen ... --target web`
-4. Copies CSS from `crates/marvel-app/assets/css/`
-5. Creates `index.html` with WASM loader script
-6. **Runtime stage**: `nginx:alpine` serving the WASM bundle, JS glue, and CSS
+1. **Builder stage**: `rust:latest` with the `wasm32-unknown-unknown` target and `dioxus-cli` 0.8.0-alpha.4
+2. Bundles the app: `dx bundle -p marvel-app --platform web --out-dir /app/dist`
+3. **Runtime stage**: `nginx:alpine` serving `/app/dist/public`
+
+The API URL is baked in at build time (default `http://localhost:8080`). The `MARVEL_API_URL` variable set on the `frontend` service in Compose has no effect at runtime.
 
 > **Note**: The `marvel-app` crate uses target-specific dependencies for `reqwest`. On `wasm32` targets, `reqwest` is built with `default-features = false` (no TLS — uses browser's built-in HTTPS). On native targets, it uses the workspace default with `rustls`. The `dioxus` workspace dependency no longer enables the `server` feature (which pulls in `tokio`/`mio` that are incompatible with `wasm32`).
 
@@ -111,8 +115,10 @@ just docker-up
 
 This starts three services:
 - `postgres` — PostgreSQL 16 (port 5432)
-- `api` — Marvel API server (port 8080)
+- `api` — Marvel API server (port 8080). It runs `marvel-api migrate --force` before serving.
 - `frontend` — Marvel frontend via nginx (port 8081)
+
+For local development with `just dev-api`, start only the database with `just db-up`.
 
 ## Feature Flags
 
@@ -121,7 +127,7 @@ This starts three services:
 | Feature | Default | Description |
 |---------|---------|-------------|
 | `web` | Yes | Web SSR/fullstack platform |
-| `desktop` | No | Desktop platform (tauri-based) |
+| `desktop` | No | Desktop platform (Dioxus desktop / wry webview) |
 | `ssr` | No | Server-side rendering |
 
 ```bash

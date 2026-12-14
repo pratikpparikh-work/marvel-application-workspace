@@ -17,12 +17,13 @@ All endpoints are prefixed with `/api/v1`. There is no version negotiation via h
 Requests flow through the following middleware layers (in order):
 
 ```
-1. LoggingMiddleware     — Logs request/response info
-2. StateHandler          — Injects AppState into request depot
-3. RateLimitMiddleware   — Per-IP rate limiting
-4. AuthMiddleware        — PQC bearer token validation (on protected routes)
-5. Router → Handler      — Route to the appropriate handler
+1. rate_limit_middleware — Global, per-IP: 60 requests/minute + 10 burst (HTTP 429 when exceeded)
+2. Router                — routes/api.rs, mounted under /api/v1
+3. auth_middleware       — Protected group only: PQC bearer token validation and revocation check (HTTP 401)
+4. Handler               — Receives AppState via Inject<AppState>; errors mapped in handlers/error.rs
 ```
+
+Request logging and tracing setup come from `middleware::init_tracing` and the framework's own request logging.
 
 ### Router Structure
 
@@ -36,7 +37,7 @@ api/v1/
 ├── health                     — GET /health (no auth)
 ├── characters/
 │   ├── GET /                  — List characters (with filters)
-│   ├── POST /                 — Create character (not in current routes)
+│   ├── POST /                 — Create character (NOT routed; characters come from sync)
 │   ├── GET /{id}              — Get character by ID
 │   ├── PUT /{id}              — Update character
 │   ├── DELETE /{id}           — Delete character
@@ -285,25 +286,16 @@ Errors are categorized via `ErrorCategory`:
 
 ## Rate Limiting
 
-### Configuration
-
-| Setting | Default (dev) | Default (prod) |
-|---------|---------------|----------------|
-| `requests_per_minute` | 60 | 120 |
-| `burst` | 10 | 10 |
-
 ### Behavior
 
-- Limits are tracked per IP address using `X-Forwarded-For` header
-- Total allowed requests = `requests_per_minute + burst`
-- Uses a rolling 60-second window
-- Exceeded requests return HTTP 429
+- Applied globally to every route, including `/health` and `/auth/*`
+- Limits are tracked per client IP as reported by the framework (`request.ip()`); behind a proxy all clients may share one IP
+- Allowed requests per window = 60 + 10 burst = 70
+- Fixed 60-second window per IP, reset on the first request after it expires
+- Exceeded requests return HTTP 429; no `X-RateLimit-*` headers are sent
+- State is in memory, per API instance
 
-### Response Headers
-
-```
-X-RateLimit-Limit: 70
-```
+The values are fixed in `crates/marvel-api/src/middleware/rate_limit.rs`. The `[rate_limit]` config section (`requests_per_minute`, `burst`, and the production override of 120) is loaded but not applied yet.
 
 ## Filtering
 
@@ -361,41 +353,12 @@ All entity IDs are UUID v4 strings:
 
 ## CORS
 
-The API server includes CORS middleware for cross-origin requests (e.g., frontend on port 8081 accessing API on port 8080, or desktop app making HTTP requests).
+This repository registers **no CORS middleware** of its own. Cross-origin behaviour is whatever the Laravel-Rust framework does by default. The web dev server (`http://localhost:3000`) and the Docker frontend (`http://localhost:8081`) are both different origins from the API (`http://localhost:8080`), so check the headers before relying on them:
 
-### Configuration
-
-| Setting | Value |
-|---------|-------|
-| Allowed origins | All (`*`) |
-| Allowed methods | GET, POST, PUT, DELETE, OPTIONS |
-| Allowed headers | `Content-Type`, `Authorization` |
-| Credentials | Not enabled (uses Bearer PQC token, not cookies) |
-
-### Preflight Requests
-
-OPTIONS requests are automatically handled by the CORS middleware and return appropriate `Access-Control-Allow-*` headers.
-
-### Production Note
-
-For production, restrict allowed origins to specific domains instead of `*`:
-
-```rust
-let cors = Cors::new()
-    .allow_origin(["https://your-frontend-domain.com"])
-    .allow_methods(...)
-    .allow_headers(vec!["Content-Type", "Authorization"]);
+```bash
+curl -D - -o /dev/null -H "Origin: http://localhost:3000" http://localhost:8080/api/v1/health
 ```
 
-> **Note**: `allow_credentials(true)` cannot be combined with `allow_origin(Any)` in Salvo's CORS implementation.
+The desktop app is not subject to browser CORS rules.
 
-### Production Note
-
-For production, restrict allowed origins to specific domains instead of `*`:
-
-```rust
-let cors = Cors::new()
-    .allow_origin(["https://your-frontend-domain.com"])
-    .allow_methods(...)
-    .allow_headers(vec!["Content-Type", "Authorization"]);
-```
+If explicit CORS handling is needed, add a middleware in `crates/marvel-api/src/bootstrap.rs` (`with_middleware`) that allows `GET, POST, PUT, DELETE, OPTIONS` and the `Content-Type` and `Authorization` headers. Credentials are not needed: the API uses Bearer tokens, not cookies. In production, list specific origins rather than `*`.

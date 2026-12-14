@@ -2,7 +2,18 @@
 
 ## Status
 
-Accepted
+Accepted. Amended 2026-12 (see below).
+
+## Amendment (2026-12): migrations run from the API container
+
+After the move to Laravel-Rust ([ADR-0009](0009-use-laravel-rust.md)), the Compose setup changed:
+
+- PostgreSQL no longer mounts `migrations/` into `/docker-entrypoint-initdb.d`.
+- The `api` service runs `marvel-api migrate --force && exec marvel-api`, so pending migrations apply on every container start.
+- A `frontend` service (nginx serving the `dx bundle` output) runs on port 8081.
+- Systemd deployments must run `marvel-api migrate --force` themselves before restarting.
+
+The current file is `installer/docker/docker-compose.yml`. The snippets below show the original decision.
 
 ## Context
 

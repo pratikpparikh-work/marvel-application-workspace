@@ -103,6 +103,8 @@ pg_restore -h localhost -U marvel -d marvel_restore backup.dump
 docker exec -i postgres psql -U marvel -d marvel < backup.sql
 ```
 
+After a restore, the API container applies any migrations newer than the backup the next time it starts. For systemd installs, run `marvel-api migrate --force` before starting the service.
+
 ## Configuration Backups
 
 ### What to Back Up

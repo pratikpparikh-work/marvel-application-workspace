@@ -7,7 +7,7 @@ This guide covers browsing and managing teams.
 ### Accessing the Teams Page
 
 1. Click **Teams** in the header navigation
-2. Or click **Browse Teams** from the HomePage
+2. Or press `g` then `t`, or search for a team with ⌘K
 
 The teams page displays all teams in a responsive grid layout.
 
@@ -28,13 +28,9 @@ If no teams exist, an empty state message is displayed.
 
 ## Viewing Team Details
 
-> **Note**: The current UI displays team information within character cards and the character detail page. Full team detail pages are planned for future releases.
+Click a team card to open its detail page. It shows the team's name and description and a **Members** grid of every character affiliated with the team (or *No characters are affiliated with this team yet.*).
 
-### Team Information
-
-Teams are shown as affiliations on character detail pages:
-- **Team Name**: Displayed as the character's affiliation
-- **Team Description**: Shown when viewing character details
+A character's detail page also shows their team in the **Team** panel.
 
 ## Creating Teams
 

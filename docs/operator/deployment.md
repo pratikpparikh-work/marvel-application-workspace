@@ -37,10 +37,12 @@ This guide covers deploying the Marvel Character Manager in production.
    - `api` — Marvel API server (port 8080)
    - `frontend` — Nginx serving the WASM frontend (port 8081)
 
-3. **Run migrations** (if not auto-applied):
+   The `api` container waits for PostgreSQL to be healthy, runs `marvel-api migrate --force`, then starts serving. No separate migration step is needed. If it exits, check `docker-compose -f installer/docker/docker-compose.yml logs api`.
+
+3. **Rebuild after code or migration changes**:
 
    ```bash
-   just migrate
+   docker-compose -f installer/docker/docker-compose.yml up -d --build
    ```
 
 4. **Verify**:
@@ -227,26 +229,22 @@ sudo journalctl -u marvel-api -f     # View logs (live)
 
 The frontend is built as a WASM bundle and served by nginx. See the Docker Compose deployment above.
 
-### Manual WASM Build
+### Manual Web Build
 
 ```bash
-# Install wasm target
 rustup target add wasm32-unknown-unknown
+cargo binstall dioxus-cli@0.8.0-alpha.4
 
-# Build
-cargo build -p marvel-app --target wasm32-unknown-unknown --release
-
-# The WASM file is at:
-# target/wasm32-unknown-unknown/release/marvel-app.wasm
+# MARVEL_API_URL is compiled in; set it to the public API address
+MARVEL_API_URL=https://api.example.com dx bundle -p marvel-app --platform web --out-dir dist
 ```
 
-Serve the WASM file with any static file server (nginx, Apache, etc.).
+Serve `dist/public/` with any static file server (nginx, Apache, etc.).
 
 ### Desktop App
 
 ```bash
-# Build and run desktop app
-cargo run -p marvel-app --no-default-features --features desktop --release
+MARVEL_API_URL=https://api.example.com dx bundle -p marvel-app --platform desktop --release
 ```
 
 ## Database Setup for Production
@@ -267,10 +265,10 @@ createdb -O marvel marvel
 export MARVEL_ENV=production
 export MARVEL_DATABASE__URL=postgres://marvel:marvel@localhost/marvel
 
-# Run migrations
+# Run migrations (embedded in the binary; --force skips the production confirmation)
+marvel-api migrate --force
+# or, from a source checkout
 just migrate
-# or
-sqlx migrate run
 ```
 
 ## Health Check

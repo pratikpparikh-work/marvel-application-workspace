@@ -5,7 +5,8 @@ This document describes the database schema, entity relationships, and constrain
 ## Database
 
 - **Type**: PostgreSQL 16
-- **Driver**: SQLx (async)
+- **Access**: Laravel-Rust database layer
+- **Migrations**: forward-only Rust files in `migrations/`, embedded in `marvel-api` (see [Migration Guide](../operator/migrations.md))
 - **Extensions**: `uuid-ossp` (UUID generation), `pg_trgm` (trigram matching)
 
 ## Entity Relationship Diagram
@@ -85,10 +86,13 @@ This document describes the database schema, entity relationships, and constrain
 | `alignment` | TEXT | NOT NULL, CHECK (alignment IN ('hero', 'villain', 'anti_hero')) | Moral alignment |
 | `status` | TEXT | NOT NULL, DEFAULT 'active', CHECK (status IN ('active', 'retired', 'deceased')) | Character status |
 | `affiliation_id` | UUID | REFERENCES teams(id) ON DELETE SET NULL | Team affiliation |
+| `image_url` | TEXT | — | Portrait URL, set by SuperheroAPI sync (migration `000010`) |
+| `external_id` | TEXT | UNIQUE when not null | SuperheroAPI ID; sync matches on it (migration `000010`) |
 | `created_at` | TIMESTAMPTZ | NOT NULL, DEFAULT now() | Creation timestamp |
 | `updated_at` | TIMESTAMPTZ | NOT NULL, DEFAULT now() | Last update timestamp |
 
 **Indexes**:
+- `idx_characters_external_id` UNIQUE on `external_id` WHERE `external_id IS NOT NULL`
 - `idx_characters_affiliation` on `affiliation_id`
 - `idx_characters_alignment` on `alignment`
 - `idx_characters_status` on `status`
@@ -160,6 +164,22 @@ This document describes the database schema, entity relationships, and constrain
 | `roster_id` | UUID | NOT NULL, REFERENCES custom_rosters(id) ON DELETE CASCADE | Roster ID |
 | `character_id` | UUID | NOT NULL, REFERENCES characters(id) ON DELETE CASCADE | Character ID |
 | **Primary Key** | — | (roster_id, character_id) | Composite PK |
+
+### revoked_tokens
+
+Created by migration `000011`. Written by logout, read on every authenticated request and on refresh.
+
+| Column | Type | Constraints | Description |
+|--------|------|-------------|-------------|
+| `token_hash` | TEXT | PRIMARY KEY | SHA-256 hex of the revoked token |
+| `expires_at` | BIGINT | NOT NULL | Token expiry (Unix seconds) |
+| `revoked_at` | TIMESTAMPTZ | NOT NULL, DEFAULT NOW() | When it was revoked |
+
+**Indexes**: `idx_revoked_tokens_expires_at` on `expires_at`
+
+### migrations (framework)
+
+Maintained by Laravel-Rust: one row per applied migration (`migration`, `batch`). Don't edit by hand.
 
 ## Relationships
 
