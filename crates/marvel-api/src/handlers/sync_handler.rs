@@ -32,6 +32,13 @@ pub struct MovieSyncQuery {
 
 #[laravel::query]
 #[derive(Default)]
+pub struct ComicSyncQuery {
+    start: Option<String>,
+    end: Option<String>,
+}
+
+#[laravel::query]
+#[derive(Default)]
 pub struct DiscoverQuery {
     year: Option<i32>,
 }
@@ -88,6 +95,33 @@ pub async fn search(
         invalidate_cache(&state).await;
     }
     Ok(Json(serde_json::to_value(results)?))
+}
+
+fn parse_date(field: &str, value: Option<&str>) -> Result<Option<chrono::NaiveDate>, AppError> {
+    match value.map(str::trim).filter(|v| !v.is_empty()) {
+        None => Ok(None),
+        Some(v) => chrono::NaiveDate::parse_from_str(v, "%Y-%m-%d")
+            .map(Some)
+            .map_err(|_| AppError::validation(format!("{} must be a YYYY-MM-DD date", field))),
+    }
+}
+
+pub async fn sync_comics(
+    state: Inject<AppState>,
+    user: AuthUser,
+    Query(params): Query<ComicSyncQuery>,
+) -> Result<Json<serde_json::Value>, laravel::Error> {
+    ensure_enabled(&state)?;
+    require_admin(&user)?;
+    let start = parse_date("start", params.start.as_deref()).map_err(api_error)?;
+    let end = parse_date("end", params.end.as_deref()).map_err(api_error)?;
+    let report = state
+        .release_sync_service
+        .sync_comics(start, end)
+        .await
+        .map_err(api_error)?;
+    invalidate_cache(&state).await;
+    Ok(Json(serde_json::to_value(report)?))
 }
 
 pub async fn sync_movies(

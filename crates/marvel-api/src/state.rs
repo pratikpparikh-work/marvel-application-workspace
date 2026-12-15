@@ -1,5 +1,6 @@
 use std::sync::Arc;
 
+use marvel_application::ComicReleaseSource;
 use marvel_application::{
     AppearanceService, AuthService, CharacterService, FavoriteService, PowerService,
     ReleaseService, RosterService, SyncService, TeamService,
@@ -13,7 +14,7 @@ use marvel_infrastructure::{
     PostgresTeamRepository, PostgresUserRepository, PqcAlgorithm, PqcSigningKeys, PqcTokenService,
     SuperheroApiClientImpl, decode_pem_key,
 };
-use marvel_infrastructure::{FileMovieCatalog, OmdbClient, OmdbSettings};
+use marvel_infrastructure::{FileComicSource, FileMovieCatalog, OmdbClient, OmdbSettings};
 
 #[derive(Clone)]
 pub struct AppState {
@@ -44,7 +45,38 @@ pub fn build_release_sync(
         window_back: chrono::Duration::weeks(releases.window_weeks_back.max(0)),
         window_ahead: chrono::Duration::weeks(releases.window_weeks_ahead.max(0)),
     };
-    ReleaseSyncService::new(repo, catalog, metadata, None, settings)
+    ReleaseSyncService::new(
+        repo,
+        catalog,
+        metadata,
+        build_comic_source(config),
+        settings,
+    )
+}
+
+pub fn build_comic_source(config: &AppConfig) -> Option<Arc<dyn ComicReleaseSource>> {
+    let dir = config.releases.comics_dir.clone();
+    match config
+        .external
+        .comic_source
+        .trim()
+        .to_ascii_lowercase()
+        .as_str()
+    {
+        "file" | "" => {}
+        "none" | "off" => return None,
+        other @ ("metron" | "marvel") => tracing::warn!(
+            "comic_source '{}' is not available yet (see ADR 0010); using the file import from {}",
+            other,
+            dir
+        ),
+        other => tracing::warn!(
+            "unknown comic_source '{}'; using the file import from {}",
+            other,
+            dir
+        ),
+    }
+    Some(Arc::new(FileComicSource::new(dir)))
 }
 
 pub fn build_omdb_client(config: &AppConfig) -> Option<Arc<dyn MovieMetadataClient>> {
