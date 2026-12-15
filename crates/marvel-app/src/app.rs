@@ -4,6 +4,7 @@ use dioxus::prelude::*;
 use manganis::{Asset, AssetOptions};
 
 use crate::components::auth::{Login, Register};
+use crate::components::calendar::CalendarPage;
 use crate::components::character::{CharacterDetail, CharacterList};
 use crate::components::common::{ToastProvider, ToastViewport};
 use crate::components::favorite::FavoriteList;
@@ -42,6 +43,16 @@ pub enum Route {
     RosterList {},
     #[route("/rosters/:id")]
     RosterDetail { id: String },
+    #[route("/calendar?:view&:date&:start&:end&:tab&:variants&:character")]
+    CalendarPage {
+        view: String,
+        date: String,
+        start: String,
+        end: String,
+        tab: String,
+        variants: String,
+        character: String,
+    },
 }
 
 static MAIN_CSS: Asset = asset!(

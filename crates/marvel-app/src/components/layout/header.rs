@@ -6,12 +6,13 @@ use crate::hooks::use_auth;
 use crate::stores::auth_store::AuthStore;
 use crate::stores::ui_store::use_ui;
 
-const NAV: [(&str, &str); 5] = [
+const NAV: [(&str, &str); 6] = [
     ("characters", "Characters"),
     ("teams", "Teams"),
     ("powers", "Powers"),
     ("favorites", "Favorites"),
     ("rosters", "Rosters"),
+    ("releases", "Releases"),
 ];
 
 fn nav_route(key: &str) -> Route {
@@ -20,6 +21,9 @@ fn nav_route(key: &str) -> Route {
         "powers" => Route::PowerList {},
         "favorites" => Route::FavoriteList {},
         "rosters" => Route::RosterList {},
+        "releases" => {
+            crate::components::calendar::default_calendar_route(crate::calendar::CalendarView::Week)
+        }
         _ => Route::CharacterList {},
     }
 }
@@ -30,6 +34,7 @@ fn section_of(route: &Route) -> &'static str {
         Route::PowerList {} => "powers",
         Route::FavoriteList {} => "favorites",
         Route::RosterList {} | Route::RosterDetail { .. } => "rosters",
+        Route::CalendarPage { .. } => "releases",
         _ => "characters",
     }
 }

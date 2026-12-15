@@ -64,6 +64,19 @@ pub fn Sidebar() -> Element {
                     "Rosters"
                 }
             }
+            li {
+                a {
+                    class: "nav-link",
+                    onclick: move |_| {
+                        if let Some(r) = root_router() {
+                            let _ = r.push(crate::components::calendar::default_calendar_route(
+                                crate::calendar::CalendarView::Week,
+                            ));
+                        }
+                    },
+                    "Releases"
+                }
+            }
         }
     }
 }
