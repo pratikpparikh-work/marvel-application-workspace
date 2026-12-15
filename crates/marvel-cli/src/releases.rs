@@ -5,7 +5,7 @@ use chrono::{Datelike, Duration, Local, NaiveDate, Weekday};
 use clap::{Subcommand, ValueEnum};
 use serde::Deserialize;
 
-use crate::api_client::ApiClient;
+use crate::api_client::{ApiClient, SyncReport};
 use crate::auth::TokenStore;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
@@ -61,6 +61,60 @@ pub enum ReleaseCommands {
         #[arg(short, long, help = "Filter by title or series")]
         query: Option<String>,
     },
+
+    #[command(about = "Load the curated movie list and enrich it from OMDb (admin)")]
+    SyncMovies {
+        #[arg(long, help = "Only this IMDb ID (e.g. tt4154796)")]
+        imdb_id: Option<String>,
+
+        #[arg(long, help = "Refetch even if enriched recently")]
+        force: bool,
+
+        #[arg(
+            long,
+            default_value_t = 0,
+            help = "Seconds between OMDb calls (max 10)"
+        )]
+        delay_seconds: u64,
+    },
+
+    #[command(
+        about = "Search OMDb for Marvel films in a year that are not in the catalog (admin)"
+    )]
+    Discover {
+        #[arg(long, help = "Release year to search")]
+        year: i32,
+    },
+}
+
+pub fn render_report(report: &SyncReport) -> String {
+    let mut out = format!(
+        "=== Release sync: {} ({}) ===\n  Total:        {}\n  Created:      {}\n  Updated:      {}\n  Enriched:     {}\n  Skipped:      {}\n  Pending:      {}\n  Needs review: {}\n  Failed:       {}\n  Tagged:       {}\n  OMDb calls:   {}\n",
+        report.kind,
+        report.outcome,
+        report.total,
+        report.created,
+        report.updated,
+        report.enriched,
+        report.skipped,
+        report.pending,
+        report.needs_review,
+        report.failed,
+        report.tagged,
+        report.omdb_calls
+    );
+    for message in &report.messages {
+        out.push_str(&format!("  ! {}\n", message));
+    }
+    out
+}
+
+pub fn exit_code(outcome: &str) -> i32 {
+    match outcome {
+        "partial" => 2,
+        "failed" => 1,
+        _ => 0,
+    }
 }
 
 pub fn visible_range(view: View, anchor: NaiveDate) -> (NaiveDate, NaiveDate) {
@@ -234,6 +288,36 @@ pub async fn run(
             print!("{}", render_list(&list));
             Ok(0)
         }
+        ReleaseCommands::SyncMovies {
+            imdb_id,
+            force,
+            delay_seconds,
+        } => {
+            let token = require_token(token_store)?;
+            let report = api_client
+                .sync_movies(&token, imdb_id.as_deref(), *force, *delay_seconds)
+                .await?;
+            print!("{}", render_report(&report));
+            Ok(exit_code(&report.outcome))
+        }
+        ReleaseCommands::Discover { year } => {
+            let token = require_token(token_store)?;
+            let candidates = api_client.discover_movies(&token, *year).await?;
+            if candidates.is_empty() {
+                println!("No OMDb results for {}.", year);
+            }
+            for c in &candidates {
+                println!(
+                    "{}  {:<6} {}{}",
+                    c.imdb_id,
+                    c.year,
+                    c.title,
+                    if c.in_catalog { "  (in catalog)" } else { "" }
+                );
+            }
+            println!("Add new films to data/releases/movies.toml by hand after checking them.");
+            Ok(0)
+        }
     }
 }
 
@@ -243,6 +327,14 @@ mod tests {
 
     fn d(y: i32, m: u32, day: u32) -> NaiveDate {
         NaiveDate::from_ymd_opt(y, m, day).unwrap()
+    }
+
+    #[test]
+    fn outcome_maps_to_exit_code() {
+        assert_eq!(exit_code("success"), 0);
+        assert_eq!(exit_code("skipped"), 0);
+        assert_eq!(exit_code("partial"), 2);
+        assert_eq!(exit_code("failed"), 1);
     }
 
     #[test]

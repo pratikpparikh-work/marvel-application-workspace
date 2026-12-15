@@ -35,6 +35,49 @@ pub struct CharacterResponse {
     pub appearances_count: usize,
     pub created_at: String,
     pub updated_at: String,
+    #[serde(default)]
+    pub releases: Option<ReleaseTagSummary>,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct ReleaseTagSummary {
+    #[serde(default)]
+    pub created: u64,
+    #[serde(default)]
+    pub reused: u64,
+    #[serde(default)]
+    pub tagged: u64,
+    #[serde(default)]
+    pub omdb_calls: u64,
+    #[serde(default)]
+    pub failed: bool,
+    pub message: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct SyncReport {
+    pub kind: String,
+    pub outcome: String,
+    pub total: u64,
+    pub created: u64,
+    pub updated: u64,
+    pub enriched: u64,
+    pub skipped: u64,
+    pub pending: u64,
+    pub needs_review: u64,
+    pub failed: u64,
+    pub tagged: u64,
+    pub omdb_calls: u64,
+    #[serde(default)]
+    pub messages: Vec<String>,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct MovieCandidate {
+    pub imdb_id: String,
+    pub title: String,
+    pub year: String,
+    pub in_catalog: bool,
 }
 
 #[derive(Debug, Deserialize)]
@@ -107,8 +150,12 @@ impl ApiClient {
         &self,
         token: &str,
         id: &str,
+        skip_releases: bool,
     ) -> Result<CharacterResponse, Box<dyn std::error::Error>> {
-        let url = format!("{}/api/v1/sync/id/{}", self.base_url, id);
+        let url = format!(
+            "{}/api/v1/sync/id/{}?skip_releases={}",
+            self.base_url, id, skip_releases
+        );
         let resp = self
             .client
             .get(&url)
@@ -124,8 +171,12 @@ impl ApiClient {
         &self,
         token: &str,
         query: &str,
+        skip_releases: bool,
     ) -> Result<Vec<CharacterResponse>, Box<dyn std::error::Error>> {
-        let query_string = serde_urlencoded::to_string([("q", query)])?;
+        let query_string = serde_urlencoded::to_string([
+            ("q", query.to_string()),
+            ("skip_releases", skip_releases.to_string()),
+        ])?;
         let url = format!("{}/api/v1/sync/search?{}", self.base_url, query_string);
         let resp = self
             .client
@@ -188,6 +239,44 @@ impl ApiClient {
             "{}/api/v1/releases?{}",
             self.base_url,
             serde_urlencoded::to_string(&params)?
+        );
+        let resp = self.client.get(&url).bearer_auth(token).send().await?;
+        json_or_error(resp).await
+    }
+}
+
+impl ApiClient {
+    pub async fn sync_movies(
+        &self,
+        token: &str,
+        imdb_id: Option<&str>,
+        force: bool,
+        delay_seconds: u64,
+    ) -> Result<SyncReport, Box<dyn std::error::Error>> {
+        let mut params: Vec<(&str, String)> = vec![
+            ("force", force.to_string()),
+            ("delay_seconds", delay_seconds.to_string()),
+        ];
+        if let Some(id) = imdb_id {
+            params.push(("imdb_id", id.to_string()));
+        }
+        let url = format!(
+            "{}/api/v1/sync/releases/movies?{}",
+            self.base_url,
+            serde_urlencoded::to_string(&params)?
+        );
+        let resp = self.client.post(&url).bearer_auth(token).send().await?;
+        json_or_error(resp).await
+    }
+
+    pub async fn discover_movies(
+        &self,
+        token: &str,
+        year: i32,
+    ) -> Result<Vec<MovieCandidate>, Box<dyn std::error::Error>> {
+        let url = format!(
+            "{}/api/v1/sync/releases/discover?year={}",
+            self.base_url, year
         );
         let resp = self.client.get(&url).bearer_auth(token).send().await?;
         json_or_error(resp).await

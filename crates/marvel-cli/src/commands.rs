@@ -74,13 +74,16 @@ pub async fn sync_character(
     api_client: &Arc<ApiClient>,
     token_store: &Arc<TokenStore>,
     id: &str,
+    skip_releases: bool,
 ) -> Result<(), Box<dyn std::error::Error>> {
     let token = require_token(token_store)?;
 
     tracing::info!("Syncing character with SuperheroAPI ID: {}", id);
     println!("Syncing character ID {} from SuperheroAPI...", id);
 
-    let character = api_client.sync_by_id(&token.access_token, id).await?;
+    let character = api_client
+        .sync_by_id(&token.access_token, id, skip_releases)
+        .await?;
 
     println!("\n=== Synced Character ===");
     print_character(&character);
@@ -92,6 +95,7 @@ pub async fn search_and_sync(
     api_client: &Arc<ApiClient>,
     token_store: &Arc<TokenStore>,
     query: &str,
+    skip_releases: bool,
 ) -> Result<(), Box<dyn std::error::Error>> {
     let token = require_token(token_store)?;
 
@@ -102,7 +106,7 @@ pub async fn search_and_sync(
     );
 
     let characters = api_client
-        .search_and_sync(&token.access_token, query)
+        .search_and_sync(&token.access_token, query, skip_releases)
         .await?;
 
     println!("\n=== Synced {} character(s) ===\n", characters.len());
@@ -160,6 +164,7 @@ pub async fn sync_all_from_catalog(
     catalog_path: &Path,
     limit: usize,
     delay_seconds: u64,
+    skip_releases: bool,
 ) -> Result<(), Box<dyn std::error::Error>> {
     let token = require_token(token_store)?;
 
@@ -201,12 +206,20 @@ pub async fn sync_all_from_catalog(
             entry.id
         );
 
-        match api_client.sync_by_id(&token.access_token, &entry.id).await {
+        match api_client
+            .sync_by_id(&token.access_token, &entry.id, skip_releases)
+            .await
+        {
             Ok(character) => {
                 println!(
-                    "OK (alias: {}, powers: {})",
+                    "OK (alias: {}, powers: {}{})",
                     character.alias,
-                    character.powers.len()
+                    character.powers.len(),
+                    character
+                        .releases
+                        .as_ref()
+                        .map(|r| format!(", releases tagged: {}", r.tagged))
+                        .unwrap_or_default()
                 );
                 success += 1;
             }
@@ -249,6 +262,9 @@ fn print_character(character: &crate::api_client::CharacterResponse) {
     println!("Appearances: {}", character.appearances_count);
     println!("Created:     {}", character.created_at);
     println!("Updated:     {}", character.updated_at);
+    if let Some(releases) = &character.releases {
+        println!("{}", release_line(releases));
+    }
     if let Some(desc) = &character.description {
         if desc.len() > 200 {
             println!("Description: {}...", &desc[..200]);
@@ -256,4 +272,18 @@ fn print_character(character: &crate::api_client::CharacterResponse) {
             println!("Description: {}", desc);
         }
     }
+}
+
+pub fn release_line(releases: &crate::api_client::ReleaseTagSummary) -> String {
+    let mut line = format!(
+        "Releases:    {} tagged ({} new, {} reused, {} OMDb call(s))",
+        releases.tagged, releases.created, releases.reused, releases.omdb_calls
+    );
+    if releases.failed {
+        line.push_str(" - release lookup failed, character saved");
+    }
+    if let Some(message) = &releases.message {
+        line.push_str(&format!("\n             note: {}", message));
+    }
+    line
 }
