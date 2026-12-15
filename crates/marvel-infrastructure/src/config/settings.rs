@@ -247,12 +247,18 @@ impl Default for ReleasesConfig {
     }
 }
 
+fn env_source() -> config::Environment {
+    config::Environment::with_prefix("MARVEL")
+        .prefix_separator("_")
+        .separator("__")
+}
+
 impl AppConfig {
     pub fn load(env: &str, config_dir: &str) -> AppResult<Self> {
         let builder = config::Config::builder()
             .add_source(config::File::with_name(&format!("{}/default", config_dir)).required(false))
             .add_source(config::File::with_name(&format!("{}/{}", config_dir, env)).required(false))
-            .add_source(config::Environment::with_prefix("MARVEL").separator("__"));
+            .add_source(env_source());
 
         let config = builder
             .build()
@@ -293,5 +299,33 @@ impl AppConfig {
 
     pub fn refresh_token_expiry(&self) -> Duration {
         Duration::from_secs(self.auth.refresh_token_expiry_seconds)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn nested_env_vars_use_single_underscore_after_prefix() {
+        let vars = std::collections::HashMap::from([
+            (
+                "MARVEL_RELEASES__OMDB_DAILY_BUDGET".to_string(),
+                "123".to_string(),
+            ),
+            (
+                "MARVEL_EXTERNAL__OMDB_API_KEY".to_string(),
+                "fake-key".to_string(),
+            ),
+        ]);
+        let config = config::Config::builder()
+            .add_source(env_source().source(Some(vars)))
+            .build()
+            .unwrap();
+        assert_eq!(config.get_int("releases.omdb_daily_budget").unwrap(), 123);
+        assert_eq!(
+            config.get_string("external.omdb_api_key").unwrap(),
+            "fake-key"
+        );
     }
 }

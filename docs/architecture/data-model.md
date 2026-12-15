@@ -177,6 +177,58 @@ Created by migration `000011`. Written by logout, read on every authenticated re
 
 **Indexes**: `idx_revoked_tokens_expires_at` on `expires_at`
 
+### releases
+
+One row per movie or comic release (migration 12). Seeded with 40 Marvel Studios films and 15 demo comics by migration 13.
+
+| Column | Type | Notes |
+|--------|------|-------|
+| id | UUID | PK |
+| kind | TEXT | `comic` or `movie` |
+| title | TEXT | |
+| release_date | DATE | Effective date shown in the calendar |
+| release_date_override | DATE | Curated date from `movies.toml`; wins over OMDb |
+| source, external_id | TEXT | `seed` + IMDb ID for films, `file` + file id for comics. `UNIQUE (source, external_id)` |
+| imdb_id | TEXT | UNIQUE. One row per film however many characters share it |
+| series, issue_number, is_variant, creators, price_cents, foc_date | | Comic fields |
+| runtime_minutes, rated, director, genres, imdb_rating | | Movie fields from OMDb |
+| image_url, description | TEXT | Poster or cover, plot or summary |
+| status | TEXT | `released`, `announced`, `cancelled` (cancelled is hidden) |
+| sync_state | TEXT | `ok`, `pending` (enrichment deferred), `needs_review` (title mismatch, likely duplicate), `stale` (missing from source for 30 days) |
+| last_seen_at, enriched_at | TIMESTAMPTZ | When a sync last saw it and last enriched it |
+
+Indexes: `release_date`, `(kind, release_date) WHERE NOT is_variant`.
+
+### release_characters (Junction Table)
+
+| Column | Type | Constraints |
+|--------|------|-------------|
+| release_id | UUID | FK → releases.id ON DELETE CASCADE |
+| character_id | UUID | FK → characters.id ON DELETE CASCADE |
+
+PK `(release_id, character_id)`. Written by character sync (`characters` lists in `movies.toml`), comic import (`characters` refs in the JSON) and a backfill from `appearances` whose title matches a release.
+
+### release_sync_runs, release_date_history, external_api_usage
+
+Migration 14, used by the sync failsafes:
+
+- **release_sync_runs**: one row per movie or comic sync (`kind`, `status` running/success/partial/failed/skipped/abandoned, counts, `messages` JSONB). A unique partial index on `(kind) WHERE status = 'running'` is the run lock; a run still `running` after 2 hours is marked `abandoned` by the next one.
+- **release_date_history**: `(release_id, old_date, new_date, source, changed_at)`, written when a sync moves a date; the API exposes the latest as `previous_date`.
+- **external_api_usage**: `(service, day, calls)`, PK `(service, day)`, for the OMDb daily budget.
+
+### Release data flow
+
+```
+data/releases/movies.toml ─┐                          ┌─ OMDb (?i=<imdb id>, key on server)
+                            ├─► ReleaseSyncService ───┤
+data/releases/comics/*.json ┘     │  upsert, tag,     └─ daily budget, retries, breaker
+                                  │  history, stale
+                                  ▼
+                       releases ◄── release_characters ──► characters
+                                  ▲
+           GET /api/v1/releases ──┘  (calendar reads Postgres only)
+```
+
 ### migrations (framework)
 
 Maintained by Laravel-Rust: one row per applied migration (`migration`, `batch`). Don't edit by hand.

@@ -269,6 +269,41 @@ async fn invalid_key_fails_fast_and_leaves_rest_pending(_app: Application) {
 }
 
 #[laravel::test(app = create)]
+async fn pending_movies_recover_on_the_next_run_after_a_bad_key(_app: Application) {
+    let fake = Arc::new(FakeOmdb::default());
+    let service = build_release_sync(&config(), repo(), Some(fake.clone()));
+    service
+        .enrich_movies(&EnrichOptions::default())
+        .await
+        .unwrap();
+    *fake.fail_with.lock().unwrap() = Some(MetadataError::InvalidKey);
+    let failed = service
+        .enrich_movies(&EnrichOptions {
+            force: true,
+            ..EnrichOptions::default()
+        })
+        .await
+        .unwrap();
+    assert_eq!(failed.pending, failed.total);
+    *fake.fail_with.lock().unwrap() = None;
+    let recovered = service
+        .enrich_movies(&EnrichOptions::default())
+        .await
+        .unwrap();
+    assert_eq!(
+        recovered.enriched, recovered.total,
+        "{:?}",
+        recovered.messages
+    );
+    let pending = scalar_i64(
+        "SELECT count(*)::int8 FROM releases WHERE kind = 'movie' AND sync_state = $1",
+        SyncState::Pending.as_str(),
+    )
+    .await;
+    assert_eq!(pending, 0);
+}
+
+#[laravel::test(app = create)]
 async fn rate_limit_stops_the_run(_app: Application) {
     let fake = Arc::new(FakeOmdb::default());
     *fake.fail_with.lock().unwrap() = Some(MetadataError::RateLimited);

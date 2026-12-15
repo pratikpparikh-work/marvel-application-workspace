@@ -32,3 +32,12 @@ Candidate sources were checked on 2026-12-15 from the development machine:
 - Comic data needs a person (or an export job) to drop JSON files in `data/releases/comics/`. The calendar's comic tab shows only what has been imported.
 - Revisit Metron when an account exists: the adapter needs `MARVEL_EXTERNAL__METRON_USERNAME` / `__METRON_PASSWORD` and maps `store_date` and `foc_date` onto the existing `releases` columns. No schema change is expected.
 - OMDb's free tier (1,000 requests a day) is protected by de-duplication (one call per film, however many characters share it), a daily budget and a once-a-day `enriched_at` check.
+
+## Implementation notes (where the build differs from the plan)
+
+- **Run lock is a table row, not an advisory lock.** Laravel-Rust hands out pooled connections per query, so a session-level `pg_advisory_lock` could be released on a different connection than it was taken on. `release_sync_runs` has a unique partial index on `(kind) WHERE status = 'running'`; `INSERT … ON CONFLICT DO NOTHING` takes the lock, finishing the run releases it, and a run still `running` after 2 hours is marked `abandoned` by the next sync. The run table doubles as the sync history behind `GET /sync/releases/status`.
+- **Appearance backfill** matches `appearances.title` to `releases.title` (trimmed, case-insensitive) and maps `media_type` `film` → movie and `comic` → comic. It only adds tags; it never creates releases.
+- **One stylesheet.** The calendar styles live in `assets/css/main.css` (the only stylesheet the app ships) instead of a separate `calendar.css`.
+- **Calendar URL parameters are strings.** `/calendar?view=&date=&start=&end=&tab=&variants=&character=` parses every value as a string and corrects bad values with a `replace` navigation, because a typed `bool` that fails to parse would make the route not match at all. Unused parameters can show as empty (`&start=&end=`).
+- **Per-character comic lookup** uses the same file source; the trait's default `fetch_for_character` filters the window by character refs.
+

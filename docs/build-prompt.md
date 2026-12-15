@@ -541,6 +541,7 @@ It prints PASS/FAIL per check and exits non-zero on failure. `test/e2e/sync_flow
 | 9 | `marvel-app` (shell, stores, client, pages, CSS) | `cargo check -p marvel-app` for web and `--no-default-features --features desktop`; manual walk-through of item 3 in Part 1, in `just dev-app-web` and `just dev-app` |
 | 10 | Docker, systemd, installer | `just docker-up`: API logs show migrations then serving; `http://localhost:8081` loads; restarting `api` reports *No pending migrations* |
 | 11 | Docs | Each guide under `docs/` matches the commands above |
+| 12 | Release calendar ([Part 14](#14-release-calendar)) | Migrations 12–14 ran; `cargo test -p marvel-api --test releases --test release_sync --test release_failsafes`; `just e2e-calendar`; `/calendar` renders all six views |
 
 ## 12. Final Acceptance Checklist
 
@@ -552,7 +553,9 @@ It prints PASS/FAIL per check and exits non-zero on failure. `test/e2e/sync_flow
 - [ ] Favorite, add to roster, remove with **UNDO**, rename roster, delete roster with **UNDO**
 - [ ] Theme switch persists across reloads; shortcuts `?` and `g c` work
 - [ ] The desktop app is styled when started with `just dev-app`
-- [ ] No real secret appears anywhere in the repository
+- [ ] No real secret appears anywhere in the repository (including the OMDb key)
+- [ ] `/calendar` shows Avengers: Doomsday on Dec 18 2026 and the demo comics in the week of Dec 13–19 2026, with no OMDb key configured
+- [ ] Syncing Iron Man and Captain America leaves one Avengers: Endgame row with two `release_characters` tags
 
 ## 13. Known Limitations to Preserve (unless asked to fix)
 
@@ -563,5 +566,26 @@ These match the reference implementation; record them in `docs/planning/roadmap.
 - `server.workers`, `acme.*` and `auth.jwt_secret` are loaded but unused.
 - Without configured keys, PQC keys are regenerated on every start, which invalidates tokens.
 - Expired rows in `revoked_tokens` are not purged.
-- Roles are not enforced in handlers.
+- Roles are not enforced in handlers, except the release sync routes, which require `admin`.
 - `test/integration/*.rs` is not part of a Cargo target.
+
+## 14. Release Calendar
+
+A calendar of Marvel movie and comic releases, built after the rest of the app. The full design is in `docs/planning/release-calendar.md`; the decisions are in ADR 0010.
+
+**Data.** `data/releases/movies.toml` lists Marvel Studios films (`imdb_id`, `title`, `status` released/announced, optional `release_date_override`, `characters = [{ id = "<SuperheroAPI id>", alias = "…" }]`). Never guess an IMDb ID; verify each with OMDb `?i=`. `data/releases/comics/*.json` holds comic imports (`{"comics":[{ "id", "title", "series", "issue_number", "release_date", "foc_date", "price_cents", "is_variant", "cover_url", "creators", "characters": [{ "external_id" | "alias" }] }]}`); a bad row is skipped with `file:line: reason` and the rest imports.
+
+**Schema.** Migration 12: `releases` and `release_characters` (Part 4 style tables, see `docs/architecture/data-model.md`). Migration 13 seeds the films and a demo comic week (Dec 13–19 2026) so the calendar works offline. Migration 14: `release_sync_runs` (run lock via a unique partial index on running rows), `release_date_history`, `external_api_usage`.
+
+**Application.** `ReleaseRepository` trait; `ReleaseService` (range ≤ 366 days, summary); `ReleaseSyncService` with `enrich_movies`, `sync_comics`, `sync_for_character` (one OMDb call per film however many characters share it; `imdb_id` is unique), `discover`, `status`. Traits `MovieMetadataClient`, `MovieCatalog`, `ComicReleaseSource` keep OMDb and files out of the application crate.
+
+**Infrastructure.** `OmdbClient` (key from `MARVEL_EXTERNAL__OMDB_API_KEY`, never logged; 10 s timeout; retries with backoff on network errors and 5xx only; `Invalid API key!` and `Request limit reached!` stop the run), `TomlMovieCatalog`, `FileComicSource`.
+
+**Failsafes.** Sync never deletes (missing rows go `stale`); a comic window that returns zero rows where rows exist changes nothing; title mismatches go `needs_review`; date moves go to history and show as "Moved from"; daily OMDb budget; circuit breaker after 5 consecutive failures; a second concurrent sync of the same kind returns `already_running`; `MARVEL_RELEASES__ENABLED=false` makes the routes 404 and hides the nav link.
+
+**API.** `GET /releases`, `/releases/summary`, `/releases/{id}`, `/characters/{id}/releases`; admin `POST /sync/releases/movies|comics`, `GET /sync/releases/discover`; `GET /sync/releases/status`. Character sync tags releases unless `skip_releases=true`.
+
+**Frontend.** Route `/calendar?view&date&start&end&tab&variants&character` (all strings, bad values corrected with `replace`). Views: Day, 3 Days, Work Week, Week (columns), Month (grid with 3 chips and "+N more"), Year (heat map that drills into month). Comics/Movies tabs, variants toggle, character filter chip, detail modal, agenda list under 640 px, keys `t`, `v`, ←/→, `1`–`6`, `g l`. Character detail gets a **Releases** tab. Cache list and summary responses by range with stale-while-revalidate and prefetch the next range.
+
+**CLI.** `marvel-cli releases list|sync-movies|sync-comics|sync-all|discover|status`; `--skip-releases` on `sync`, `search`, `sync-all`. Exit codes: 0 success, 2 partial, 1 failed.
+

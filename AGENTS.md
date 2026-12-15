@@ -48,6 +48,8 @@ Use `just` for common tasks:
 - `just dev-app` / `just dev-app-web` — start the frontend via `dx serve` (desktop / web on port 3000)
 - `just cli` — run the CLI tool
 - `just cli-build` — build the CLI tool
+- `just cli-sync-releases` — sync release calendar movies and comics (admin login)
+- `just e2e-calendar` — check the release endpoints against a running server
 - `just db-up` — start only PostgreSQL via Docker Compose
 - `just docker-up` — start the full stack (PostgreSQL, API with migrate-on-start, frontend on 8081)
 

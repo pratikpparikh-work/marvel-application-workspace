@@ -10,7 +10,7 @@ Every page shares one header:
 
 | Element | What it does |
 |---------|--------------|
-| **Characters · Teams · Powers · Favorites · Rosters** | Main navigation |
+| **Characters · Teams · Powers · Favorites · Rosters · Releases** | Main navigation |
 | **Search** (⌘K) | Opens the command palette |
 | Moon / sun button | Switches between dark and light theme |
 | **?** | Shows the keyboard shortcuts |
@@ -76,6 +76,12 @@ Destructive actions (removing a roster member, deleting a roster or character, r
 - **Powers** lists powers with their category.
 - **Favorites** shows the characters you've hearted. Removing one can be undone.
 
+## Release Calendar
+
+![Release calendar, week view](images/9-calendar-week.jpg)
+
+**Releases** shows Marvel comic and movie releases by day, 3 days, work week, week, month or year, with Comics and Movies tabs and a detail view for each release. A character's page has a **Releases** tab. See [Release Calendar](calendar.md).
+
 ## Light and Dark Theme
 
 ![Character gallery, light theme](images/6-gallery-light.jpg)
@@ -94,6 +100,8 @@ The theme follows your system setting until you choose one with the moon/sun but
 | g then p | Go to Powers |
 | g then f | Go to Favorites |
 | g then r | Go to Rosters |
+| g then l | Go to the release calendar |
+| t, v, ← →, 1–6 | Calendar: today, variants, previous/next, change view |
 | ↑ ↓ ↵ | Move through and open search results |
 
 The footer shows the most common shortcuts as a reminder.
@@ -113,6 +121,7 @@ The desktop app has the same interface and shortcuts. Start it with `just dev-ap
 ## See Also
 
 - [Quick Start](quick-start.md)
+- [Release Calendar](calendar.md)
 - [Characters](characters.md)
 - [Rosters](rosters.md)
 - [Favorites](favorites.md)
