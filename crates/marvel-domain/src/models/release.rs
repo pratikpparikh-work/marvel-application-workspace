@@ -116,9 +116,10 @@ impl Release {
 
     pub fn needs_enrichment(&self, now: DateTime<Utc>, max_age: chrono::Duration) -> bool {
         self.kind == ReleaseKind::Movie
-            && self
-                .enriched_at
-                .is_none_or(|enriched| now.signed_duration_since(enriched) >= max_age)
+            && (self.sync_state == SyncState::Pending
+                || self
+                    .enriched_at
+                    .is_none_or(|enriched| now.signed_duration_since(enriched) >= max_age))
     }
 
     pub fn date_may_change(&self) -> bool {
@@ -186,6 +187,16 @@ mod tests {
         assert!(!movie.needs_enrichment(now, chrono::Duration::days(1)));
         movie.enriched_at = Some(now - chrono::Duration::days(2));
         assert!(movie.needs_enrichment(now, chrono::Duration::days(1)));
+    }
+
+    #[test]
+    fn pending_movie_is_due_even_if_recently_enriched() {
+        let now = Utc::now();
+        let mut movie = Release::new_movie("X".into(), date(2027, 5, 1), "tt1".into(), "seed");
+        movie.enriched_at = Some(now);
+        assert!(!movie.needs_enrichment(now, chrono::Duration::hours(24)));
+        movie.sync_state = SyncState::Pending;
+        assert!(movie.needs_enrichment(now, chrono::Duration::hours(24)));
     }
 
     #[test]
