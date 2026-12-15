@@ -1,4 +1,5 @@
 pub mod agenda_list;
+pub mod character_releases;
 pub mod columns_view;
 pub mod filters;
 pub mod month_view;
@@ -17,6 +18,7 @@ use crate::app::Route;
 use crate::calendar::{CalendarParams, CalendarView};
 use crate::hooks::use_releases::ReleaseKey;
 
+pub use character_releases::CharacterReleases;
 pub use page::CalendarPage;
 
 pub const WEEK_START: Weekday = Weekday::Sun;
