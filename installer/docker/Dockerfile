@@ -15,6 +15,7 @@ WORKDIR /app
 
 COPY --from=builder /app/target/release/marvel-api /usr/local/bin/marvel-api
 COPY --from=builder /app/data /app/data
+COPY --from=builder /app/config /app/config
 
 EXPOSE 8080
 
