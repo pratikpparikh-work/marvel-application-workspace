@@ -2,6 +2,8 @@ use dioxus::prelude::*;
 use dioxus_router::root_router;
 
 use crate::app::Route;
+use crate::calendar::{CalendarParams, CalendarView, RawParams};
+use crate::components::calendar::{calendar_route, default_calendar_route};
 use crate::components::layout::palette::CommandPalette;
 use crate::components::layout::shortcuts::ShortcutsHelp;
 use crate::components::layout::{Footer, Header};
@@ -21,8 +23,11 @@ const handler = (e) => {
   if (k === '/') { e.preventDefault(); dioxus.send('palette'); return; }
   if (k === '?') { e.preventDefault(); dioxus.send('help'); return; }
   const now = Date.now();
-  if (gPending && now - gPending < 1200 && 'ctpfr'.includes(k)) { gPending = 0; dioxus.send('go:' + k); return; }
+  if (gPending && now - gPending < 1200 && 'ctpfrl'.includes(k)) { gPending = 0; dioxus.send('go:' + k); return; }
   gPending = (k === 'g') ? now : 0;
+  if (k === 't' || k === 'v' || k === 'ArrowLeft' || k === 'ArrowRight' || (k >= '1' && k <= '6')) {
+    if (window.location.pathname.startsWith('/calendar')) { e.preventDefault(); dioxus.send('cal:' + k); }
+  }
 };
 window.__marvelKeyHandler = handler;
 document.addEventListener('keydown', handler, true);
@@ -61,6 +66,37 @@ pub fn MainLayout() -> Element {
                             w.shortcuts_open = false;
                         }
                     }
+                    other if other.starts_with("cal:") => {
+                        let key = other.trim_start_matches("cal:");
+                        let Some(router) = root_router() else {
+                            continue;
+                        };
+                        if let Route::CalendarPage {
+                            view,
+                            date,
+                            start,
+                            end,
+                            tab,
+                            variants,
+                            character,
+                        } = router.current::<Route>()
+                        {
+                            let raw = RawParams {
+                                view,
+                                date,
+                                start,
+                                end,
+                                tab,
+                                variants,
+                                character,
+                            };
+                            let today = crate::calendar::today();
+                            let (params, _) = CalendarParams::from_raw(&raw, today);
+                            if let Some(next) = params.apply_key(key, today) {
+                                let _ = router.push(calendar_route(&next));
+                            }
+                        }
+                    }
                     other => {
                         let route = match other {
                             "go:c" => Route::CharacterList {},
@@ -68,6 +104,7 @@ pub fn MainLayout() -> Element {
                             "go:p" => Route::PowerList {},
                             "go:f" => Route::FavoriteList {},
                             "go:r" => Route::RosterList {},
+                            "go:l" => default_calendar_route(CalendarView::Week),
                             _ => continue,
                         };
                         if let Some(r) = root_router() {

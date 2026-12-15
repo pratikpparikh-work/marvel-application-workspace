@@ -3,6 +3,8 @@ use dioxus_router::root_router;
 
 use crate::api::types::{CharacterQuery, CharacterSummary, TeamResponse};
 use crate::app::Route;
+use crate::calendar::CalendarView;
+use crate::components::calendar::default_calendar_route;
 use crate::components::common::{notify, CharacterAvatar, ToastType};
 use crate::hooks::use_api_client;
 use crate::stores::library_store::use_library;
@@ -34,6 +36,11 @@ fn quick_actions() -> Vec<PaletteItem> {
         ("Powers", "g p", Route::PowerList {}),
         ("Favorites", "g f", Route::FavoriteList {}),
         ("Rosters", "g r", Route::RosterList {}),
+        (
+            "Release calendar",
+            "g l",
+            default_calendar_route(CalendarView::Week),
+        ),
     ];
     let mut items: Vec<PaletteItem> = nav
         .into_iter()
@@ -46,6 +53,19 @@ fn quick_actions() -> Vec<PaletteItem> {
             action: PaletteAction::Go(route),
         })
         .collect();
+    for (label, keys, view) in [
+        ("Calendar: month view", "5", CalendarView::Month),
+        ("Calendar: jump to today", "t", CalendarView::Week),
+    ] {
+        items.push(PaletteItem {
+            group: "Calendar",
+            icon: "🗓",
+            label: label.to_string(),
+            sub: keys.to_string(),
+            image: None,
+            action: PaletteAction::Go(default_calendar_route(view)),
+        });
+    }
     items.push(PaletteItem {
         group: "Actions",
         icon: "◐",
@@ -224,9 +244,9 @@ pub fn CommandPalette() -> Element {
                             ToastType::Success,
                         );
                         ui.write().palette_open = false;
-                        if let Some(r) = root_router() {
+                        if let (Some(r), Some(first)) = (root_router(), found.first()) {
                             let _ = r.push(Route::CharacterDetail {
-                                id: found[0].id.clone(),
+                                id: first.id.clone(),
                             });
                         }
                     }

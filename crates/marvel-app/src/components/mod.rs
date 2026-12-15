@@ -1,4 +1,5 @@
 pub mod auth;
+pub mod calendar;
 pub mod character;
 pub mod common;
 pub mod favorite;
