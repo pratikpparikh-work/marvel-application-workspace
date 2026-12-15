@@ -5,6 +5,7 @@ pub mod error;
 pub mod favorite_handler;
 pub mod health;
 pub mod power_handler;
+pub mod release_handler;
 pub mod roster_handler;
 pub mod sync_handler;
 pub mod team_handler;

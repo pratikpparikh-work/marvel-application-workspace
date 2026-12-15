@@ -19,3 +19,8 @@ format = "pretty"
 
 [external]
 superhero_api_token = ""
+omdb_api_key = ""
+
+[releases]
+movies_file = "../../data/releases/movies.toml"
+comics_dir = "../../data/releases/comics"

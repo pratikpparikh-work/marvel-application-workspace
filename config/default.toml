@@ -48,3 +48,22 @@ format = "json"
 
 [external]
 superhero_api_token = ""
+# OMDb key for movie enrichment. Leave empty here; set MARVEL_EXTERNAL__OMDB_API_KEY
+# in your untracked .env instead. With no key the calendar shows seed data only.
+omdb_api_key = ""
+omdb_base_url = "https://www.omdbapi.com/"
+# Comic release source: "file" (data/releases/comics/*.json). See ADR 0010.
+comic_source = "file"
+
+[releases]
+enabled = true
+movies_file = "data/releases/movies.toml"
+comics_dir = "data/releases/comics"
+omdb_daily_budget = 900
+request_timeout_seconds = 10
+max_retries = 3
+circuit_breaker_threshold = 5
+enrich_max_age_hours = 24
+stale_after_days = 30
+window_weeks_back = 8
+window_weeks_ahead = 26

@@ -9,6 +9,6 @@ pub use models::{
 pub use postgres::Database;
 pub use postgres::{
     PostgresAppearanceRepository, PostgresCharacterRepository, PostgresFavoriteRepository,
-    PostgresPowerRepository, PostgresRevokedTokenRepository, PostgresRosterRepository,
-    PostgresTeamRepository, PostgresUserRepository,
+    PostgresPowerRepository, PostgresReleaseRepository, PostgresRevokedTokenRepository,
+    PostgresRosterRepository, PostgresTeamRepository, PostgresUserRepository,
 };

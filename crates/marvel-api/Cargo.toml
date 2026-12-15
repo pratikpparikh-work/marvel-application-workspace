@@ -23,3 +23,8 @@ path = "src/lib.rs"
 [[bin]]
 name = "marvel-api"
 path = "src/main.rs"
+
+[dev-dependencies]
+marvel-domain = { path = "../marvel-domain" }
+chrono.workspace = true
+uuid.workspace = true

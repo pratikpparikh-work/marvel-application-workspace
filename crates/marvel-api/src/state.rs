@@ -1,16 +1,16 @@
 use std::sync::Arc;
 
 use marvel_application::{
-    AppearanceService, AuthService, CharacterService, FavoriteService, PowerService, RosterService,
-    SyncService, TeamService,
+    AppearanceService, AuthService, CharacterService, FavoriteService, PowerService,
+    ReleaseService, RosterService, SyncService, TeamService,
 };
 use marvel_core::AppResult;
 use marvel_infrastructure::{
     AppConfig, Argon2Hasher, Database, MokaCache, PostgresAppearanceRepository,
     PostgresCharacterRepository, PostgresFavoriteRepository, PostgresPowerRepository,
-    PostgresRevokedTokenRepository, PostgresRosterRepository, PostgresTeamRepository,
-    PostgresUserRepository, PqcAlgorithm, PqcSigningKeys, PqcTokenService, SuperheroApiClientImpl,
-    decode_pem_key,
+    PostgresReleaseRepository, PostgresRevokedTokenRepository, PostgresRosterRepository,
+    PostgresTeamRepository, PostgresUserRepository, PqcAlgorithm, PqcSigningKeys, PqcTokenService,
+    SuperheroApiClientImpl, decode_pem_key,
 };
 
 #[derive(Clone)]
@@ -26,6 +26,7 @@ pub struct AppState {
     pub favorite_service: FavoriteService,
     pub roster_service: RosterService,
     pub sync_service: SyncService,
+    pub release_service: ReleaseService,
 }
 
 pub async fn build_state(config: AppConfig, database: Arc<Database>) -> AppResult<AppState> {
@@ -38,6 +39,7 @@ pub async fn build_state(config: AppConfig, database: Arc<Database>) -> AppResul
     let user_repo = Arc::new(PostgresUserRepository::new(db.clone()));
     let favorite_repo = Arc::new(PostgresFavoriteRepository::new(db.clone()));
     let roster_repo = Arc::new(PostgresRosterRepository::new(db.clone()));
+    let release_repo = Arc::new(PostgresReleaseRepository::new(db.clone()));
 
     let cache = Arc::new(MokaCache::with_default_ttl(config.cache.max_capacity));
 
@@ -116,6 +118,8 @@ pub async fn build_state(config: AppConfig, database: Arc<Database>) -> AppResul
         superhero_api_client,
     );
 
+    let release_service = ReleaseService::new(release_repo);
+
     Ok(AppState {
         config,
         database,
@@ -128,5 +132,6 @@ pub async fn build_state(config: AppConfig, database: Arc<Database>) -> AppResul
         favorite_service,
         roster_service,
         sync_service,
+        release_service,
     })
 }

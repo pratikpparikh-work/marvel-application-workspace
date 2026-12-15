@@ -1,3 +1,7 @@
+mod release;
+
+pub use release::*;
+
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 

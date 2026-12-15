@@ -114,3 +114,65 @@ pub fn to_chrono(ts: Timestamp) -> chrono::DateTime<chrono::Utc> {
 pub fn from_chrono(dt: chrono::DateTime<chrono::Utc>) -> Timestamp {
     Timestamp::from_second(dt.timestamp()).unwrap()
 }
+
+pub fn to_civil_date(date: chrono::NaiveDate) -> laravel::time::civil::Date {
+    use chrono::Datelike;
+    laravel::time::civil::Date::new(date.year() as i16, date.month() as i8, date.day() as i8)
+        .expect("chrono dates are valid civil dates")
+}
+
+pub fn from_civil_date(date: laravel::time::civil::Date) -> chrono::NaiveDate {
+    chrono::NaiveDate::from_ymd_opt(date.year().into(), date.month() as u32, date.day() as u32)
+        .expect("civil dates are valid chrono dates")
+}
+
+#[derive(Debug, Clone, serde::Deserialize)]
+pub struct CharacterRefRow {
+    pub id: Uuid,
+    pub alias: String,
+}
+
+#[derive(Debug, Clone, laravel::db::FromRow)]
+pub struct ReleaseRow {
+    pub id: Uuid,
+    pub kind: String,
+    pub title: String,
+    pub release_date: laravel::time::civil::Date,
+    pub release_date_override: Option<laravel::time::civil::Date>,
+    pub source: String,
+    pub external_id: String,
+    pub image_url: Option<String>,
+    pub description: Option<String>,
+    pub series: Option<String>,
+    pub issue_number: Option<String>,
+    pub is_variant: bool,
+    pub creators: laravel::db::Json<Vec<String>>,
+    pub price_cents: Option<i32>,
+    pub foc_date: Option<laravel::time::civil::Date>,
+    pub runtime_minutes: Option<i32>,
+    pub rated: Option<String>,
+    pub director: Option<String>,
+    pub genres: laravel::db::Json<Vec<String>>,
+    pub imdb_rating: Option<f64>,
+    pub status: String,
+    pub sync_state: String,
+    pub last_seen_at: Option<Timestamp>,
+    pub enriched_at: Option<Timestamp>,
+    pub created_at: Timestamp,
+    pub updated_at: Timestamp,
+    pub imdb_id: Option<String>,
+    pub characters: laravel::db::Json<Vec<CharacterRefRow>>,
+}
+
+#[derive(Debug, Clone, laravel::db::FromRow)]
+pub struct DayCountRow {
+    pub release_date: laravel::time::civil::Date,
+    pub comics: i64,
+    pub movies: i64,
+}
+
+#[derive(Debug, Clone, laravel::db::FromRow)]
+pub struct UpsertReturnRow {
+    pub id: Uuid,
+    pub inserted: bool,
+}
