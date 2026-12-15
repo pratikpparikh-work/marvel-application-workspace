@@ -58,7 +58,8 @@ pub fn ReleaseCard(release: Release, on_open: EventHandler<Release>) -> Element 
         .issue_number
         .clone()
         .filter(|_| !release.is_movie())
-        .map(|n| format!("#{n}"));
+        .map(|n| format!("#{n}"))
+        .filter(|tag| !release.title.contains(tag.as_str()));
     let meta = if release.is_movie() {
         release.runtime_label()
     } else {
