@@ -16,6 +16,13 @@ pub fn ReleaseDetail(release: Option<Release>, on_close: EventHandler<()>) -> El
         .map(|d| d.format("%A, %B %-d, %Y").to_string())
         .unwrap_or_else(|| r.release_date.clone());
     let mut rows: Vec<(&'static str, String)> = vec![("Release date", date_label)];
+    if let Some(prev) = r
+        .previous_date
+        .as_deref()
+        .and_then(|p| chrono::NaiveDate::parse_from_str(p, "%Y-%m-%d").ok())
+    {
+        rows.push(("Moved from", prev.format("%B %-d, %Y").to_string()));
+    }
     if r.is_movie() {
         if let Some(v) = &r.director {
             rows.push(("Director", v.clone()));

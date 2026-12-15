@@ -5,7 +5,7 @@ use chrono::{Datelike, Duration, Local, NaiveDate, Weekday};
 use clap::{Subcommand, ValueEnum};
 use serde::Deserialize;
 
-use crate::api_client::{ApiClient, SyncReport};
+use crate::api_client::{ApiClient, ReleaseStatus, SyncReport};
 use crate::auth::TokenStore;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
@@ -78,6 +78,9 @@ pub enum ReleaseCommands {
         delay_seconds: u64,
     },
 
+    #[command(about = "Show the last release syncs, OMDb usage and data freshness")]
+    Status,
+
     #[command(about = "Import comics from the configured comic source (admin)")]
     SyncComics {
         #[arg(long, help = "Window start, YYYY-MM-DD (default: 8 weeks ago)")]
@@ -124,6 +127,56 @@ pub fn render_report(report: &SyncReport) -> String {
     );
     for message in &report.messages {
         out.push_str(&format!("  ! {}\n", message));
+    }
+    out
+}
+
+pub fn render_status(status: &ReleaseStatus) -> String {
+    let mut out = String::from("=== Release sync status ===\n");
+    out.push_str(&format!(
+        "  OMDb:         {} ({} of {} calls used today)\n",
+        if status.omdb_configured {
+            "configured"
+        } else {
+            "no key, enrichment off"
+        },
+        status.omdb_calls_today,
+        status.omdb_daily_budget
+    ));
+    out.push_str(&format!(
+        "  Comic source: {}\n",
+        status.comic_source.as_deref().unwrap_or("none")
+    ));
+    for kind in ["movies", "comics"] {
+        out.push_str(&format!(
+            "  Last {:<7} {}\n",
+            format!("{kind}:"),
+            status
+                .last_success
+                .get(kind)
+                .map(String::as_str)
+                .unwrap_or("never")
+        ));
+    }
+    if !status.running.is_empty() {
+        out.push_str(&format!("  Running now:  {}\n", status.running.join(", ")));
+    }
+    if !status.recent_runs.is_empty() {
+        out.push_str("\n  Recent runs:\n");
+        for run in &status.recent_runs {
+            out.push_str(&format!(
+                "    {}  {:<7} {:<9} total {:>3}  new {:>3}  updated {:>3}  failed {:>3}  pending {:>3}  omdb {:>3}\n",
+                run.started_at.get(..19).unwrap_or(&run.started_at),
+                run.kind,
+                run.status,
+                run.total,
+                run.created,
+                run.updated,
+                run.failed,
+                run.pending,
+                run.omdb_calls
+            ));
+        }
     }
     out
 }
@@ -328,6 +381,12 @@ pub async fn run(
                 .await?;
             print!("{}", render_report(&report));
             Ok(exit_code(&report.outcome))
+        }
+        ReleaseCommands::Status => {
+            let token = require_token(token_store)?;
+            let status = api_client.release_status(&token).await?;
+            print!("{}", render_status(&status));
+            Ok(0)
         }
         ReleaseCommands::SyncComics { start, end } => {
             let token = require_token(token_store)?;

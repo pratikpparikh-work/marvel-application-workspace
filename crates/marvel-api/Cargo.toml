@@ -26,6 +26,8 @@ name = "marvel-api"
 path = "src/main.rs"
 
 [dev-dependencies]
+wiremock = "0.6"
+tokio = { workspace = true, features = ["macros", "time"] }
 marvel-domain = { path = "../marvel-domain" }
 uuid.workspace = true
 async-trait.workspace = true

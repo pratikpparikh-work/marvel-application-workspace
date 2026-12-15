@@ -44,6 +44,10 @@ pub fn build_release_sync(
         enrich_max_age: chrono::Duration::hours(releases.enrich_max_age_hours.max(0)),
         window_back: chrono::Duration::weeks(releases.window_weeks_back.max(0)),
         window_ahead: chrono::Duration::weeks(releases.window_weeks_ahead.max(0)),
+        omdb_daily_budget: u64::from(releases.omdb_daily_budget),
+        circuit_breaker_threshold: releases.circuit_breaker_threshold,
+        stale_after: chrono::Duration::days(releases.stale_after_days.max(1)),
+        abandon_run_after: chrono::Duration::hours(2),
     };
     ReleaseSyncService::new(
         repo,

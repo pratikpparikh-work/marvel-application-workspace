@@ -46,6 +46,22 @@ pub fn Header() -> Element {
     let router = router();
     let route = use_route::<Route>();
     let active = section_of(&route);
+    let api = crate::hooks::use_api_client();
+    let health = use_resource(move || {
+        let client = api.map(|a| a.read().clone());
+        async move {
+            match client {
+                Some(c) => c.health().await.ok(),
+                None => None,
+            }
+        }
+    });
+    let releases_enabled = health
+        .read()
+        .clone()
+        .flatten()
+        .and_then(|h| h.get("releases")?.get("enabled")?.as_bool())
+        .unwrap_or(true);
     let user_email = auth
         .as_ref()
         .and_then(|a| a.store.read().user.as_ref().map(|u| u.email.clone()));
@@ -73,7 +89,7 @@ pub fn Header() -> Element {
             nav {
                 class: "nav",
                 aria_label: "Main",
-                for (key, label) in NAV {
+                for (key, label) in NAV.into_iter().filter(|(k, _)| releases_enabled || *k != "releases") {
                     a {
                         key: "{key}",
                         class: if active == key { "nav-link is-active" } else { "nav-link" },

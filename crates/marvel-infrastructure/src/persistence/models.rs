@@ -162,6 +162,7 @@ pub struct ReleaseRow {
     pub updated_at: Timestamp,
     pub imdb_id: Option<String>,
     pub characters: laravel::db::Json<Vec<CharacterRefRow>>,
+    pub previous_date: Option<laravel::time::civil::Date>,
 }
 
 #[derive(Debug, Clone, laravel::db::FromRow)]
@@ -175,4 +176,30 @@ pub struct DayCountRow {
 pub struct UpsertReturnRow {
     pub id: Uuid,
     pub inserted: bool,
+}
+
+#[derive(Debug, Clone, laravel::db::FromRow)]
+pub struct IdRow {
+    pub id: Uuid,
+}
+
+#[derive(Debug, Clone, laravel::db::FromRow)]
+pub struct CountRow {
+    pub n: i64,
+}
+
+#[derive(Debug, Clone, laravel::db::FromRow)]
+pub struct SyncRunRow {
+    pub id: Uuid,
+    pub kind: String,
+    pub status: String,
+    pub started_at: Timestamp,
+    pub finished_at: Option<Timestamp>,
+    pub total: i32,
+    pub created: i32,
+    pub updated: i32,
+    pub failed: i32,
+    pub pending: i32,
+    pub omdb_calls: i32,
+    pub messages: laravel::db::Json<Vec<String>>,
 }

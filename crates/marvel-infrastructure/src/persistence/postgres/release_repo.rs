@@ -6,13 +6,14 @@ use laravel::db::{AssertSqlSafe, Query};
 
 use marvel_application::{
     CharacterRef, DayCount, ReleaseFilter, ReleaseRecord, ReleaseRepository, RepositoryError,
-    UpsertMode, UpsertStats, UpsertedRelease,
+    RunCounts, SyncRunRecord, UpsertMode, UpsertStats, UpsertedRelease,
 };
 use marvel_core::Id;
 use marvel_domain::{ComicDetails, MovieDetails, Release, ReleaseKind, SyncState};
 
 use crate::persistence::models::{
-    DayCountRow, ReleaseRow, UpsertReturnRow, from_civil_date, to_chrono, to_civil_date,
+    CountRow, DayCountRow, IdRow, ReleaseRow, SyncRunRow, UpsertReturnRow, from_chrono,
+    from_civil_date, to_chrono, to_civil_date,
 };
 use crate::persistence::postgres::Database;
 
@@ -32,7 +33,9 @@ const RELEASE_COLUMNS: &str = r#"
         SELECT jsonb_agg(jsonb_build_object('id', c.id, 'alias', c.alias) ORDER BY c.alias)
         FROM release_characters rc JOIN characters c ON c.id = rc.character_id
         WHERE rc.release_id = r.id
-    ), '[]'::jsonb) AS characters
+    ), '[]'::jsonb) AS characters,
+    (SELECT h.old_date FROM release_date_history h
+        WHERE h.release_id = r.id ORDER BY h.changed_at DESC LIMIT 1) AS previous_date
 "#;
 
 const INSERT_COLUMNS: &str = r#"
@@ -166,6 +169,7 @@ pub(crate) fn row_to_record(row: ReleaseRow) -> Result<ReleaseRecord, Repository
     Ok(ReleaseRecord {
         release,
         characters,
+        previous_date: row.previous_date.map(from_civil_date),
     })
 }
 
@@ -442,38 +446,50 @@ impl ReleaseRepository for PostgresReleaseRepository {
         release: &Release,
         previous_date: Option<NaiveDate>,
     ) -> Result<(), RepositoryError> {
-        let _ = previous_date;
         let movie = release.movie.clone().unwrap_or_default();
-        Self::connection()?
-            .query(
-                r#"UPDATE releases SET
+        let conn = Self::connection()?;
+        if let Some(old) = previous_date.filter(|d| *d != release.release_date) {
+            conn.query(
+                "INSERT INTO release_date_history (release_id, old_date, new_date, source) \
+                 VALUES ($1, $2, $3, $4)",
+            )
+            .bind(release.id.as_uuid())
+            .bind(to_civil_date(old))
+            .bind(to_civil_date(release.release_date))
+            .bind(release.source.clone())
+            .statement()
+            .await
+            .map_err(db_err)?;
+        }
+        conn.query(
+            r#"UPDATE releases SET
                     title = $2, release_date = $3, image_url = $4, description = $5,
                     runtime_minutes = $6, rated = $7, director = $8,
                     genres = ARRAY(SELECT jsonb_array_elements_text(($9::text)::jsonb)),
                     imdb_rating = $10::numeric, status = $11, sync_state = $12,
                     enriched_at = $13, updated_at = now()
                 WHERE id = $1"#,
-            )
-            .bind(release.id.as_uuid())
-            .bind(release.title.clone())
-            .bind(to_civil_date(release.release_date))
-            .bind(release.image_url.clone())
-            .bind(release.description.clone())
-            .bind(movie.runtime_minutes)
-            .bind(movie.rated)
-            .bind(movie.director)
-            .bind(json_list(&movie.genres))
-            .bind(movie.imdb_rating)
-            .bind(release.status.as_str().to_string())
-            .bind(release.sync_state.as_str().to_string())
-            .bind(
-                release
-                    .enriched_at
-                    .map(crate::persistence::models::from_chrono),
-            )
-            .statement()
-            .await
-            .map_err(db_err)?;
+        )
+        .bind(release.id.as_uuid())
+        .bind(release.title.clone())
+        .bind(to_civil_date(release.release_date))
+        .bind(release.image_url.clone())
+        .bind(release.description.clone())
+        .bind(movie.runtime_minutes)
+        .bind(movie.rated)
+        .bind(movie.director)
+        .bind(json_list(&movie.genres))
+        .bind(movie.imdb_rating)
+        .bind(release.status.as_str().to_string())
+        .bind(release.sync_state.as_str().to_string())
+        .bind(
+            release
+                .enriched_at
+                .map(crate::persistence::models::from_chrono),
+        )
+        .statement()
+        .await
+        .map_err(db_err)?;
         Ok(())
     }
 
@@ -495,6 +511,201 @@ impl ReleaseRepository for PostgresReleaseRepository {
             .await
             .map_err(db_err)?;
         Ok(())
+    }
+
+    async fn begin_sync_run(
+        &self,
+        kind: &str,
+        abandon_after: chrono::Duration,
+    ) -> Result<Option<Id>, RepositoryError> {
+        let conn = Self::connection()?;
+        conn.query(
+            "UPDATE release_sync_runs SET status = 'abandoned', finished_at = now() \
+             WHERE kind = $1 AND status = 'running' \
+             AND started_at < clock_timestamp() - make_interval(secs => $2)",
+        )
+        .bind(kind.to_string())
+        .bind(abandon_after.num_seconds() as f64)
+        .statement()
+        .await
+        .map_err(db_err)?;
+        let rows: Vec<IdRow> = conn
+            .query(
+                "INSERT INTO release_sync_runs (kind) VALUES ($1) \
+                 ON CONFLICT (kind) WHERE status = 'running' DO NOTHING RETURNING id",
+            )
+            .bind(kind.to_string())
+            .select_as()
+            .await
+            .map_err(db_err)?;
+        Ok(rows.into_iter().next().map(|r| Id::from_uuid(r.id)))
+    }
+
+    async fn finish_sync_run(
+        &self,
+        id: &Id,
+        status: &str,
+        counts: RunCounts,
+        messages: &[String],
+    ) -> Result<(), RepositoryError> {
+        let clamp = |v: u64| i32::try_from(v).unwrap_or(i32::MAX);
+        Self::connection()?
+            .query(
+                "UPDATE release_sync_runs SET status = $2, finished_at = now(), total = $3, \
+                 created = $4, updated = $5, failed = $6, pending = $7, omdb_calls = $8, \
+                 messages = ($9::text)::jsonb WHERE id = $1",
+            )
+            .bind(id.as_uuid())
+            .bind(status.to_string())
+            .bind(clamp(counts.total))
+            .bind(clamp(counts.created))
+            .bind(clamp(counts.updated))
+            .bind(clamp(counts.failed))
+            .bind(clamp(counts.pending))
+            .bind(clamp(counts.omdb_calls))
+            .bind(json_list(
+                &messages.iter().take(50).cloned().collect::<Vec<_>>(),
+            ))
+            .statement()
+            .await
+            .map_err(db_err)?;
+        Ok(())
+    }
+
+    async fn recent_sync_runs(&self, limit: u32) -> Result<Vec<SyncRunRecord>, RepositoryError> {
+        let rows: Vec<SyncRunRow> = Self::connection()?
+            .query(
+                "SELECT id, kind, status, started_at, finished_at, total, created, updated, failed, \
+                 pending, omdb_calls, messages FROM release_sync_runs \
+                 ORDER BY started_at DESC LIMIT $1",
+            )
+            .bind(i64::from(limit))
+            .select_as()
+            .await
+            .map_err(db_err)?;
+        Ok(rows
+            .into_iter()
+            .map(|r| SyncRunRecord {
+                id: Id::from_uuid(r.id),
+                kind: r.kind,
+                status: r.status,
+                started_at: to_chrono(r.started_at),
+                finished_at: r.finished_at.map(to_chrono),
+                counts: RunCounts {
+                    total: r.total.max(0) as u64,
+                    created: r.created.max(0) as u64,
+                    updated: r.updated.max(0) as u64,
+                    failed: r.failed.max(0) as u64,
+                    pending: r.pending.max(0) as u64,
+                    omdb_calls: r.omdb_calls.max(0) as u64,
+                },
+                messages: r.messages.0,
+            })
+            .collect())
+    }
+
+    async fn api_calls_today(&self, service: &str) -> Result<u64, RepositoryError> {
+        let rows: Vec<CountRow> = Self::connection()?
+            .query(
+                "SELECT COALESCE(SUM(calls), 0)::int8 AS n FROM external_api_usage \
+                 WHERE service = $1 AND day = CURRENT_DATE",
+            )
+            .bind(service.to_string())
+            .select_as()
+            .await
+            .map_err(db_err)?;
+        Ok(rows.first().map(|r| r.n.max(0) as u64).unwrap_or(0))
+    }
+
+    async fn add_api_calls(&self, service: &str, calls: u64) -> Result<(), RepositoryError> {
+        if calls == 0 {
+            return Ok(());
+        }
+        Self::connection()?
+            .query(
+                "INSERT INTO external_api_usage (service, day, calls) VALUES ($1, CURRENT_DATE, $2) \
+                 ON CONFLICT (service, day) DO UPDATE SET calls = external_api_usage.calls + EXCLUDED.calls",
+            )
+            .bind(service.to_string())
+            .bind(i32::try_from(calls).unwrap_or(i32::MAX))
+            .statement()
+            .await
+            .map_err(db_err)?;
+        Ok(())
+    }
+
+    async fn mark_stale(
+        &self,
+        kind: ReleaseKind,
+        source: &str,
+        window: (NaiveDate, NaiveDate),
+        not_seen_since: chrono::DateTime<chrono::Utc>,
+    ) -> Result<u64, RepositoryError> {
+        let result = Self::connection()?
+            .query(
+                "UPDATE releases SET sync_state = 'stale', updated_at = now() \
+                 WHERE kind = $1 AND source = $2 AND sync_state <> 'stale' \
+                 AND release_date BETWEEN $4 AND $5 \
+                 AND COALESCE(last_seen_at, created_at) < $3",
+            )
+            .bind(kind.as_str().to_string())
+            .bind(source.to_string())
+            .bind(from_chrono(not_seen_since))
+            .bind(to_civil_date(window.0))
+            .bind(to_civil_date(window.1))
+            .statement()
+            .await
+            .map_err(db_err)?;
+        Ok(result.rows_affected())
+    }
+
+    async fn count_in_range(
+        &self,
+        kind: ReleaseKind,
+        source: &str,
+        start: NaiveDate,
+        end: NaiveDate,
+    ) -> Result<u64, RepositoryError> {
+        let rows: Vec<CountRow> = Self::connection()?
+            .query(
+                "SELECT count(*)::int8 AS n FROM releases \
+                 WHERE kind = $1 AND source = $2 AND release_date BETWEEN $3 AND $4",
+            )
+            .bind(kind.as_str().to_string())
+            .bind(source.to_string())
+            .bind(to_civil_date(start))
+            .bind(to_civil_date(end))
+            .select_as()
+            .await
+            .map_err(db_err)?;
+        Ok(rows.first().map(|r| r.n.max(0) as u64).unwrap_or(0))
+    }
+
+    async fn find_likely_duplicate(
+        &self,
+        release: &Release,
+    ) -> Result<Option<Id>, RepositoryError> {
+        let Some(comic) = &release.comic else {
+            return Ok(None);
+        };
+        let (Some(series), Some(issue)) = (&comic.series, &comic.issue_number) else {
+            return Ok(None);
+        };
+        let rows: Vec<IdRow> = Self::connection()?
+            .query(
+                "SELECT id FROM releases WHERE kind = 'comic' AND source <> $1 \
+                 AND lower(series) = lower($2) AND issue_number = $3 AND is_variant = $4 \
+                 AND release_date = $5 LIMIT 1",
+            )
+            .bind(release.source.clone())
+            .bind(series.clone())
+            .bind(issue.clone())
+            .bind(comic.is_variant)
+            .bind(to_civil_date(release.release_date))
+            .select_as()
+            .await
+            .map_err(db_err)?;
+        Ok(rows.into_iter().next().map(|r| Id::from_uuid(r.id)))
     }
 
     async fn tag_from_appearances(&self) -> Result<u64, RepositoryError> {
