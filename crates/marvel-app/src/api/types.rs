@@ -289,3 +289,102 @@ pub struct CharacterQuery {
     pub alignment: Option<String>,
     pub team_id: Option<String>,
 }
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ReleaseCharacter {
+    pub id: String,
+    pub alias: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Release {
+    pub id: String,
+    pub kind: String,
+    pub title: String,
+    pub release_date: String,
+    pub status: String,
+    #[serde(default)]
+    pub date_may_change: bool,
+    pub source: String,
+    pub external_id: String,
+    pub image_url: Option<String>,
+    pub description: Option<String>,
+    pub series: Option<String>,
+    pub issue_number: Option<String>,
+    #[serde(default)]
+    pub is_variant: bool,
+    #[serde(default)]
+    pub creators: Vec<String>,
+    pub price_cents: Option<i32>,
+    pub foc_date: Option<String>,
+    pub imdb_id: Option<String>,
+    pub imdb_url: Option<String>,
+    pub runtime_minutes: Option<i32>,
+    pub rated: Option<String>,
+    pub director: Option<String>,
+    #[serde(default)]
+    pub genres: Vec<String>,
+    pub imdb_rating: Option<f64>,
+    pub sync_state: String,
+    #[serde(default)]
+    pub characters: Vec<ReleaseCharacter>,
+}
+
+impl Release {
+    pub fn is_movie(&self) -> bool {
+        self.kind == "movie"
+    }
+
+    pub fn date(&self) -> Option<chrono::NaiveDate> {
+        chrono::NaiveDate::parse_from_str(&self.release_date, "%Y-%m-%d").ok()
+    }
+
+    pub fn price_label(&self) -> Option<String> {
+        self.price_cents
+            .map(|c| format!("${}.{:02}", c / 100, c % 100))
+    }
+
+    pub fn runtime_label(&self) -> Option<String> {
+        self.runtime_minutes
+            .map(|m| format!("{}h {:02}m", m / 60, m % 60))
+    }
+
+    pub fn subtitle(&self) -> Option<String> {
+        if self.is_movie() {
+            self.director.clone().map(|d| format!("Dir. {d}"))
+        } else if self.creators.is_empty() {
+            None
+        } else {
+            Some(self.creators.join(", "))
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ReleaseList {
+    pub start: String,
+    pub end: String,
+    pub kind: String,
+    pub variants: bool,
+    pub count: usize,
+    #[serde(default)]
+    pub truncated: bool,
+    pub releases: Vec<Release>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct DayCount {
+    pub date: String,
+    pub comics: u64,
+    pub movies: u64,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ReleaseSummary {
+    pub start: String,
+    pub end: String,
+    pub kind: String,
+    pub variants: bool,
+    pub total: u64,
+    pub days: Vec<DayCount>,
+}
