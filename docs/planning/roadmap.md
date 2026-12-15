@@ -33,7 +33,8 @@ The application is at a Minimum Viable Product (MVP) stage with full CRUD functi
 | Web frontend | ✅ | Dioxus WASM (`dx serve`, port 3000) |
 | Desktop frontend | ✅ | Dioxus desktop (`dx serve --platform desktop`) |
 | Modern UI | ✅ | Command palette, shortcuts, light/dark theme, undo toasts, team and roster detail pages |
-| Health check | ✅ | `GET /api/v1/health` |
+| Health check | ✅ | `GET /api/v1/health`, with release sync freshness |
+| Release calendar | ✅ | Movies (curated list + OMDb) and comics (file import) by day, 3 days, work week, week, month and year; character tagging; sync failsafes. See [plan](release-calendar.md) and [ADR 0010](../architecture-decisions/0010-release-data-sources.md) |
 | Structured logging | ✅ | JSON/Pretty format, configurable level |
 | Error handling | ✅ | Structured error responses with codes |
 | ACME/TLS | ❌ | Settings exist, not implemented; terminate TLS at a reverse proxy |
@@ -196,6 +197,13 @@ The application ships with seed data including:
 - **Impact**: High — development velocity
 
 ---
+
+### Release Calendar Follow-ups
+
+- Metron comic adapter once an account exists (ADR 0010)
+- Quarterly `movies.toml` update (`marvel-cli releases discover --year N` lists candidates)
+- Scheduled syncs (cron or the Laravel-Rust scheduler) instead of manual CLI runs
+- iCal export of a filtered view
 
 ## Technical Debt
 

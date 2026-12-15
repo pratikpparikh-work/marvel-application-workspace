@@ -10,7 +10,7 @@ Marvel Character Manager is a three-layer (clean/hexagonal) Rust workspace with 
 
 | Persona | Documentation |
 |---------|--------------|
-| **End User** | [User Guide](user/quick-start.md) · [App Tour](user/app-tour.md) |
+| **End User** | [User Guide](user/quick-start.md) · [App Tour](user/app-tour.md) · [Release Calendar](user/calendar.md) |
 | **Developer** | [Developer Guide](developer/setup.md) |
 | **Operator / SysAdmin** | [Operations Guide](operator/deployment.md) |
 | **Architect / Reviewer** | [Architecture Overview](architecture/overview.md) |
@@ -29,6 +29,7 @@ Marvel Character Manager is a three-layer (clean/hexagonal) Rust workspace with 
 - **Role-Based Access**: Admin, moderator, and user roles
 - **Rate Limiting**: Per-IP rate limiting (60 requests/minute + 10 burst)
 - **Modern UI**: Command palette (⌘K), keyboard shortcuts, light/dark theme, undo toasts, character portraits — see the [App Tour](user/app-tour.md)
+- **Release calendar**: Marvel movies and comics by day, week, month or year, tagged with your characters — see [Release Calendar](user/calendar.md)
 - **Pagination**: All list endpoints support pagination with `page` and `limit` parameters
 - **Filtering & Search**: Filter characters by team, power, alignment, media type; search by alias or real name
 

@@ -216,6 +216,72 @@ curl -X GET "http://localhost:8080/api/v1/sync/search?q=spider" \
 | `appearance.*`, `work.*`, `connections.*` | `Character.description` | Appended as formatted text |
 | `image.url` | `Character.description` | Stored as URL in description |
 
+## Releases
+
+Marvel movie and comic releases for the [release calendar](../user/calendar.md). The calendar reads only from Postgres; outside services are used by the sync routes. All routes need a bearer token. When `MARVEL_RELEASES__ENABLED=false` every route in this section returns **404**.
+
+### Reading
+
+| Method | Path | Description |
+|---|---|---|
+| GET | `/releases` | Releases between `start` and `end` (inclusive) |
+| GET | `/releases/summary` | Per-day counts for the year heat map: `{ "start", "end", "kind", "variants", "total", "days": [{ "date", "comics", "movies" }] }` |
+| GET | `/releases/{id}` | One release with its characters |
+| GET | `/characters/{character_id}/releases` | Every release tagged with a character |
+
+Query parameters for `/releases` and `/releases/summary`:
+
+| Parameter | Default | Notes |
+|---|---|---|
+| `start`, `end` | required | `YYYY-MM-DD`. The range is at most 366 days, else 400 `VALIDATION_ERROR` |
+| `kind` | all | `comic` or `movie` |
+| `variants` | `false` | Include variant covers |
+| `q` | none | Title or series contains (case-insensitive) |
+| `character_id` | none | Only releases tagged with this character |
+
+`GET /releases` returns `{ "start", "end", "kind", "variants", "count", "truncated", "releases": [Release] }`, ordered by date then title. Responses are cached for 5 minutes and the cache is cleared after every sync.
+
+A release:
+
+```json
+{
+  "id": "…", "kind": "movie", "title": "Avengers: Doomsday",
+  "release_date": "2026-12-18", "status": "announced", "date_may_change": true,
+  "source": "seed", "external_id": "tt21357150", "image_url": "https://…",
+  "series": null, "issue_number": null, "is_variant": false, "creators": [],
+  "price_cents": null, "foc_date": null,
+  "imdb_id": "tt21357150", "imdb_url": "https://www.imdb.com/title/tt21357150/",
+  "runtime_minutes": null, "rated": null, "director": "Anthony Russo, Joe Russo",
+  "genres": [], "imdb_rating": null,
+  "sync_state": "ok", "enriched_at": "2026-12-15T10:02:11Z",
+  "characters": [{ "id": "…", "alias": "Iron Man", "image_url": "…" }],
+  "previous_date": null
+}
+```
+
+`previous_date` is set when a sync moved the release date (from `release_date_history`). `sync_state` is one of `ok`, `pending`, `needs_review`, `stale`.
+
+### Sync (admin)
+
+| Method | Path | Description |
+|---|---|---|
+| POST | `/sync/releases/movies?imdb_id=&force=` | Load `movies.toml`, upsert films, enrich from OMDb |
+| POST | `/sync/releases/comics?start=&end=` | Import comics from the comic source for a window (default 8 weeks back to 26 ahead, at most 400 days) |
+| GET | `/sync/releases/discover?year=` | OMDb search for Marvel films of a year not yet in `movies.toml` |
+| GET | `/sync/releases/status` | Last runs, last success per kind, OMDb calls today and the daily budget (any signed-in user) |
+
+Non-admins get 403. Each sync returns a report:
+
+```json
+{ "kind": "movies", "outcome": "partial", "total": 40, "created": 0, "updated": 40,
+  "enriched": 12, "needs_review": 0, "pending": 28, "failed": 0, "tagged": 0,
+  "omdb_calls": 12, "messages": ["OMDb daily budget of 900 calls reached; …"] }
+```
+
+`outcome` is `success`, `partial`, `failed`, `skipped` (nothing to do, e.g. no OMDb key) or `already_running` (another sync of the same kind holds the lock). The CLI maps them to exit codes 0, 2, 1, 0 and 0.
+
+`POST /sync/{id}`, `/sync/search` and `/sync/all` also tag the synced characters with their releases and add a `releases` summary to each character (`{ "movies", "comics", "omdb_calls" }`). Pass `skip_releases=true` to leave releases out.
+
 ## Error Handling
 
 ### Error Response Format

@@ -119,7 +119,26 @@ The cache is constructed but no service uses it yet; see [Caching](../architectu
 | `MARVEL_EXTERNAL__SUPERHERO_API_TOKEN` | (empty) | SuperheroAPI access token for character sync |
 | `SUPERHERO_API_TOKEN` | (unset) | Plain override for the same token |
 
-Never commit a real token to `.env.example` or `docker-compose.yml`; pass it through the environment or an untracked `.env`.
+| `MARVEL_EXTERNAL__OMDB_API_KEY` | (empty) | OMDb key for movie enrichment. Empty: enrichment is skipped, seed data still shows |
+| `MARVEL_EXTERNAL__OMDB_BASE_URL` | `https://www.omdbapi.com/` | OMDb endpoint (tests point it at a mock server) |
+| `MARVEL_EXTERNAL__COMIC_SOURCE` | `file` | `file` reads JSON from the comics folder; `none` turns comic import off. `metron` and `marvel` are not built yet and fall back to `file` with a warning (see [ADR 0010](../architecture-decisions/0010-release-data-sources.md)) |
+
+Never commit a real token or key to `.env.example` or `docker-compose.yml`; pass it through the environment or an untracked `.env`. In Docker, put `OMDB_API_KEY=` and `SUPERHERO_API_TOKEN=` in `installer/docker/.env` (git-ignored); the compose file passes them through.
+
+### Release Calendar
+
+| Variable | Default | Description |
+|----------|---------|-------------|
+| `MARVEL_RELEASES__ENABLED` | `true` | Kill switch. `false` makes every release route return 404 and hides **Releases** in the web app |
+| `MARVEL_RELEASES__MOVIES_FILE` | `data/releases/movies.toml` | Curated film list (`/app/data/releases/movies.toml` in Docker) |
+| `MARVEL_RELEASES__COMICS_DIR` | `data/releases/comics` | Folder of comic JSON files for the file source |
+| `MARVEL_RELEASES__OMDB_DAILY_BUDGET` | `900` | OMDb calls allowed per day across all syncs (free tier is 1,000) |
+| `MARVEL_RELEASES__REQUEST_TIMEOUT_SECONDS` | `10` | OMDb request timeout |
+| `MARVEL_RELEASES__MAX_RETRIES` | `3` | Retries on network errors and 5xx only |
+| `MARVEL_RELEASES__CIRCUIT_BREAKER_THRESHOLD` | `5` | Consecutive OMDb failures before the run stops calling it |
+| `MARVEL_RELEASES__ENRICH_MAX_AGE_HOURS` | `24` | A film is re-enriched at most once in this many hours (unless `--force`) |
+| `MARVEL_RELEASES__STALE_AFTER_DAYS` | `30` | Releases missing from their source this long are flagged `stale` (never deleted) |
+| `MARVEL_RELEASES__WINDOW_WEEKS_BACK` / `_AHEAD` | `8` / `26` | Default comic import window |
 
 ### Framework Settings (Laravel-Rust)
 
@@ -184,6 +203,9 @@ Test-specific configuration:
 
 Contains the `[external]` section with:
 - `superhero_api_token` — SuperheroAPI access token (empty by default, set via env var)
+- `omdb_api_key`, `omdb_base_url`, `comic_source` — release calendar sources
+
+and the `[releases]` section with the settings in the table above.
 
 ## Environment-Specific Differences
 

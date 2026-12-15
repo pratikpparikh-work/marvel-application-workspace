@@ -127,6 +127,14 @@ e2e:
 e2e-sync:
     python3 -I test/e2e/sync_flows.py
 
+# Sync release calendar data (movies, then comics) through a running API; needs an admin login
+cli-sync-releases:
+    cargo run -p marvel-cli -- releases sync-all
+
+# Check the release endpoints against a running server (MARVEL_API_URL, default http://127.0.0.1:8080)
+e2e-calendar:
+    python3 -I test/e2e/calendar_flows.py
+
 # List all registered routes
 route-list:
     cargo run -p marvel-api -- route:list
