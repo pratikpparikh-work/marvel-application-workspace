@@ -347,3 +347,114 @@ async fn movie_sync_route_requires_admin_and_skips_without_key(app: Application)
         .await
         .assert_status(400);
 }
+
+#[laravel::test(app = create)]
+async fn comic_import_is_idempotent_and_tags_characters(_app: Application) {
+    let service = build_release_sync(&config(), repo(), None);
+    let spidey = insert_character("Spider-Man (comic test)", "620").await;
+    let start = NaiveDate::from_ymd_opt(2026, 12, 1);
+    let end = NaiveDate::from_ymd_opt(2027, 1, 31);
+
+    let first = service.sync_comics(start, end).await.unwrap();
+    assert_eq!(first.outcome, SyncOutcome::Success, "{:?}", first.messages);
+    assert_eq!(first.failed, 0);
+    assert_eq!(first.total, 15);
+    assert_eq!(first.created + first.updated, 15);
+    let spidey_tags = laravel::db::connection("default")
+        .unwrap()
+        .query("SELECT count(*)::int8 FROM release_characters rc JOIN releases r ON r.id = rc.release_id WHERE rc.character_id = $1 AND r.kind = 'comic'")
+        .bind(spidey.id.as_uuid())
+        .scalar::<i64>()
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(
+        spidey_tags >= 2,
+        "spider-man demo comics tagged: {spidey_tags}"
+    );
+
+    let second = service.sync_comics(start, end).await.unwrap();
+    assert_eq!(second.created, 0);
+    assert_eq!(second.tagged, 0);
+    let rows = scalar_i64(
+        "SELECT count(*)::int8 FROM releases WHERE kind = 'comic' AND source = $1",
+        "file",
+    )
+    .await;
+    assert_eq!(rows, 15);
+}
+
+#[laravel::test(app = create)]
+async fn comic_sync_rejects_bad_windows(_app: Application) {
+    let service = build_release_sync(&config(), repo(), None);
+    let a = NaiveDate::from_ymd_opt(2026, 12, 31);
+    let b = NaiveDate::from_ymd_opt(2026, 12, 1);
+    assert!(service.sync_comics(a, b).await.is_err());
+    let far = NaiveDate::from_ymd_opt(2030, 1, 1);
+    assert!(service.sync_comics(b, far).await.is_err());
+}
+
+#[laravel::test(app = create)]
+async fn appearances_are_backfilled_as_release_tags(_app: Application) {
+    let character = insert_character("Backfill Hero", "999999").await;
+    laravel::db::connection("default")
+        .unwrap()
+        .query("INSERT INTO appearances (character_id, title, media_type, release_date) VALUES ($1, 'eternals', 'film', '2021-11-05')")
+        .bind(character.id.as_uuid())
+        .statement()
+        .await
+        .unwrap();
+    let service = build_release_sync(&config(), repo(), None);
+    assert!(service.backfill_from_appearances().await.unwrap() >= 1);
+    let tagged = laravel::db::connection("default")
+        .unwrap()
+        .query("SELECT count(*)::int8 FROM release_characters rc JOIN releases r ON r.id = rc.release_id WHERE rc.character_id = $1 AND r.title = 'Eternals'")
+        .bind(character.id.as_uuid())
+        .scalar::<i64>()
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(tagged, 1);
+    assert_eq!(service.backfill_from_appearances().await.unwrap(), 0);
+}
+
+#[laravel::test(app = create)]
+async fn comic_sync_route_is_admin_only_and_validates_dates(app: Application) {
+    let email = format!("comics-{}@example.com", Id::new().as_str());
+    app.post("/api/v1/auth/register")
+        .json(json!({ "email": email, "password": PASSWORD }))
+        .await
+        .assert_status(201);
+    let login = app
+        .post("/api/v1/auth/login")
+        .json(json!({ "email": email, "password": PASSWORD }))
+        .await;
+    let user_token = login.json()["access_token"].as_str().unwrap().to_string();
+    app.post("/api/v1/sync/releases/comics")
+        .token(&user_token)
+        .await
+        .assert_status(403);
+    laravel::db::connection("default")
+        .unwrap()
+        .query("UPDATE users SET role = 'admin' WHERE email = $1")
+        .bind(email.clone())
+        .statement()
+        .await
+        .unwrap();
+    let login = app
+        .post("/api/v1/auth/login")
+        .json(json!({ "email": email, "password": PASSWORD }))
+        .await;
+    let admin_token = login.json()["access_token"].as_str().unwrap().to_string();
+    app.post("/api/v1/sync/releases/comics?start=12/01/2026")
+        .token(&admin_token)
+        .await
+        .assert_status(400);
+    let ok = app
+        .post("/api/v1/sync/releases/comics?start=2026-12-01&end=2027-01-31")
+        .token(&admin_token)
+        .await;
+    ok.assert_ok();
+    assert_eq!(ok.json()["kind"], "comics");
+    assert_eq!(ok.json()["total"], 15);
+}
