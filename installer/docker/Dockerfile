@@ -11,7 +11,10 @@ FROM ubuntu:24.04
 
 RUN apt-get update && apt-get install -y ca-certificates && rm -rf /var/lib/apt/lists/*
 
+WORKDIR /app
+
 COPY --from=builder /app/target/release/marvel-api /usr/local/bin/marvel-api
+COPY --from=builder /app/data /app/data
 
 EXPOSE 8080
 
