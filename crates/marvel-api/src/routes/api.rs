@@ -73,4 +73,6 @@ fn protected(route: &mut Router) {
 
     route.get("/sync/id/{id}", sync_handler::sync_single);
     route.get("/sync/search", sync_handler::search);
+    route.post("/sync/releases/movies", sync_handler::sync_movies);
+    route.get("/sync/releases/discover", sync_handler::discover);
 }

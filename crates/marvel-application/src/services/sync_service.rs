@@ -5,10 +5,11 @@ use marvel_domain::enums::{MediaType, PowerCategory};
 use marvel_domain::value_objects::{Alias, RealName};
 use marvel_domain::{Appearance, Character, Power, Status};
 
-use crate::dtos::CharacterResponse;
+use crate::dtos::{CharacterResponse, CharacterSyncResponse};
 use crate::external::{
     parse_alignment, parse_first_appearance_year, ExternalApiClient, PowerStats, SuperheroCharacter,
 };
+use crate::services::ReleaseSyncService;
 use crate::traits::{AppearanceRepository, CharacterRepository, PowerRepository};
 
 #[derive(Clone)]
@@ -17,6 +18,7 @@ pub struct SyncService {
     power_repo: Arc<dyn PowerRepository>,
     appearance_repo: Arc<dyn AppearanceRepository>,
     api_client: Arc<dyn ExternalApiClient>,
+    release_sync: Option<ReleaseSyncService>,
 }
 
 impl SyncService {
@@ -31,13 +33,41 @@ impl SyncService {
             power_repo,
             appearance_repo,
             api_client,
+            release_sync: None,
         }
+    }
+
+    pub fn with_release_sync(mut self, release_sync: ReleaseSyncService) -> Self {
+        self.release_sync = Some(release_sync);
+        self
     }
 
     pub async fn sync_character(
         &self,
         api_character: &SuperheroCharacter,
     ) -> AppResult<CharacterResponse> {
+        let character = self.save_character(api_character).await?;
+        self.build_character_response(&character.id).await
+    }
+
+    pub async fn sync_character_with_releases(
+        &self,
+        api_character: &SuperheroCharacter,
+        skip_releases: bool,
+    ) -> AppResult<CharacterSyncResponse> {
+        let character = self.save_character(api_character).await?;
+        let releases = match (&self.release_sync, skip_releases) {
+            (Some(release_sync), false) => Some(release_sync.sync_for_character(&character).await),
+            _ => None,
+        };
+        let response = self.build_character_response(&character.id).await?;
+        Ok(CharacterSyncResponse {
+            character: response,
+            releases,
+        })
+    }
+
+    async fn save_character(&self, api_character: &SuperheroCharacter) -> AppResult<Character> {
         let alignment = parse_alignment(&api_character.biography.alignment);
         let alias = Alias::new(&api_character.name).map_err(AppError::validation)?;
         let real_name =
@@ -64,7 +94,7 @@ impl SyncService {
                 .save(&character)
                 .await
                 .map_err(|e| AppError::database(e.to_string()))?;
-            return self.build_character_response(&saved.id).await;
+            return Ok(saved);
         }
 
         let character = Character::new(
@@ -96,20 +126,32 @@ impl SyncService {
 
         self.create_appearance(api_character, &saved.id).await?;
 
-        self.build_character_response(&saved.id).await
+        Ok(saved)
     }
 
-    pub async fn sync_character_by_id(&self, api_id: &str) -> AppResult<CharacterResponse> {
+    pub async fn sync_character_by_id(
+        &self,
+        api_id: &str,
+        skip_releases: bool,
+    ) -> AppResult<CharacterSyncResponse> {
         let api_character = self.api_client.fetch_character(api_id).await?;
-        self.sync_character(&api_character).await
+        self.sync_character_with_releases(&api_character, skip_releases)
+            .await
     }
 
-    pub async fn search_and_sync(&self, query: &str) -> AppResult<Vec<CharacterResponse>> {
+    pub async fn search_and_sync(
+        &self,
+        query: &str,
+        skip_releases: bool,
+    ) -> AppResult<Vec<CharacterSyncResponse>> {
         let characters = self.api_client.search_characters(query).await?;
 
         let mut results = Vec::new();
         for character in &characters {
-            match self.sync_character(character).await {
+            match self
+                .sync_character_with_releases(character, skip_releases)
+                .await
+            {
                 Ok(response) => results.push(response),
                 Err(e) => {
                     tracing::warn!("Failed to sync character {}: {}", character.name, e);

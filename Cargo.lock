@@ -4600,6 +4600,7 @@ dependencies = [
 name = "marvel-api"
 version = "0.1.0"
 dependencies = [
+ "async-trait",
  "chrono",
  "laravel-rust",
  "marvel-application",
@@ -4638,6 +4639,7 @@ dependencies = [
  "marvel-domain",
  "serde",
  "thiserror 2.0.21",
+ "tokio",
  "tracing",
 ]
 
@@ -4702,6 +4704,9 @@ dependencies = [
  "serde_json",
  "sha2 0.10.9",
  "slh-dsa",
+ "tokio",
+ "toml 0.8.2",
+ "tracing",
  "uuid",
 ]
 
