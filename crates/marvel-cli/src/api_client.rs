@@ -73,6 +73,39 @@ pub struct SyncReport {
 }
 
 #[derive(Debug, Deserialize)]
+pub struct SyncRun {
+    pub kind: String,
+    pub status: String,
+    pub started_at: String,
+    #[serde(default)]
+    pub total: u64,
+    #[serde(default)]
+    pub created: u64,
+    #[serde(default)]
+    pub updated: u64,
+    #[serde(default)]
+    pub failed: u64,
+    #[serde(default)]
+    pub pending: u64,
+    #[serde(default)]
+    pub omdb_calls: u64,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct ReleaseStatus {
+    pub omdb_configured: bool,
+    pub comic_source: Option<String>,
+    pub omdb_calls_today: u64,
+    pub omdb_daily_budget: u64,
+    #[serde(default)]
+    pub last_success: std::collections::BTreeMap<String, String>,
+    #[serde(default)]
+    pub running: Vec<String>,
+    #[serde(default)]
+    pub recent_runs: Vec<SyncRun>,
+}
+
+#[derive(Debug, Deserialize)]
 pub struct MovieCandidate {
     pub imdb_id: String,
     pub title: String,
@@ -288,6 +321,15 @@ impl ApiClient {
             serde_urlencoded::to_string(&params)?
         );
         let resp = self.client.post(&url).bearer_auth(token).send().await?;
+        json_or_error(resp).await
+    }
+
+    pub async fn release_status(
+        &self,
+        token: &str,
+    ) -> Result<ReleaseStatus, Box<dyn std::error::Error>> {
+        let url = format!("{}/api/v1/sync/releases/status", self.base_url);
+        let resp = self.client.get(&url).bearer_auth(token).send().await?;
         json_or_error(resp).await
     }
 

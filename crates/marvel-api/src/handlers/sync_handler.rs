@@ -124,6 +124,19 @@ pub async fn sync_comics(
     Ok(Json(serde_json::to_value(report)?))
 }
 
+pub async fn release_status(
+    state: Inject<AppState>,
+    _user: AuthUser,
+) -> Result<Json<serde_json::Value>, laravel::Error> {
+    ensure_enabled(&state)?;
+    let status = state
+        .release_sync_service
+        .status()
+        .await
+        .map_err(api_error)?;
+    Ok(Json(serde_json::to_value(status)?))
+}
+
 pub async fn sync_movies(
     state: Inject<AppState>,
     user: AuthUser,

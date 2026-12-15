@@ -42,3 +42,7 @@ dashmap-cache = []
 [lib]
 name = "marvel_infrastructure"
 path = "src/lib.rs"
+
+[dev-dependencies]
+wiremock = "0.6"
+tokio = { workspace = true, features = ["macros", "rt-multi-thread", "time"] }

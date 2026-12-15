@@ -45,6 +45,7 @@ pub struct ReleaseResponse {
     pub sync_state: SyncState,
     pub enriched_at: Option<DateTime<Utc>>,
     pub characters: Vec<CharacterRef>,
+    pub previous_date: Option<NaiveDate>,
 }
 
 impl From<ReleaseRecord> for ReleaseResponse {
@@ -84,6 +85,7 @@ impl From<ReleaseRecord> for ReleaseResponse {
             sync_state: r.sync_state,
             enriched_at: r.enriched_at,
             characters: record.characters,
+            previous_date: record.previous_date,
         }
     }
 }

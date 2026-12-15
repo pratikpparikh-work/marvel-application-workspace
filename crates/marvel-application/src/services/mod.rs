@@ -16,7 +16,8 @@ pub use favorite_service::FavoriteService;
 pub use power_service::PowerService;
 pub use release_service::ReleaseService;
 pub use release_sync_service::{
-    EnrichOptions, ReleaseSyncService, ReleaseSyncSettings, SyncOutcome, SyncReport,
+    EnrichOptions, ReleaseSyncService, ReleaseSyncSettings, ReleaseSyncStatus, SyncOutcome,
+    SyncReport, OMDB_SERVICE,
 };
 pub use roster_service::RosterService;
 pub use sync_service::SyncService;

@@ -328,6 +328,8 @@ pub struct Release {
     pub sync_state: String,
     #[serde(default)]
     pub characters: Vec<ReleaseCharacter>,
+    #[serde(default)]
+    pub previous_date: Option<String>,
 }
 
 impl Release {

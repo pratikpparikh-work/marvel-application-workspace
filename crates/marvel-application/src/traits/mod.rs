@@ -7,8 +7,8 @@ pub mod session;
 pub use auth::{PasswordHasher, TokenClaims, TokenService};
 pub use cache::Cache;
 pub use release::{
-    CharacterRef, DayCount, ReleaseFilter, ReleaseRecord, ReleaseRepository, UpsertMode,
-    UpsertStats, UpsertedRelease,
+    CharacterRef, DayCount, ReleaseFilter, ReleaseRecord, ReleaseRepository, RunCounts,
+    SyncRunRecord, UpsertMode, UpsertStats, UpsertedRelease,
 };
 pub use repository::{
     AppearanceRepository, CharacterRepository, FavoriteRepository, PowerRepository,

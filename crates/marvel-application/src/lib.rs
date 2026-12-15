@@ -17,6 +17,7 @@ pub use services::{
     ReleaseService, RosterService, SyncService, TeamService,
 };
 pub use services::{
-    EnrichOptions, ReleaseSyncService, ReleaseSyncSettings, SyncOutcome, SyncReport,
+    EnrichOptions, ReleaseSyncService, ReleaseSyncSettings, ReleaseSyncStatus, SyncOutcome,
+    SyncReport, OMDB_SERVICE,
 };
 pub use traits::*;
