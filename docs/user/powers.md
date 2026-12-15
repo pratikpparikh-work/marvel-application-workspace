@@ -7,7 +7,7 @@ This guide covers browsing and managing powers.
 ### Accessing the Powers Page
 
 1. Click **Powers** in the header navigation
-2. Or click **Browse Powers** from the HomePage
+2. Or press `g` then `p`
 
 The powers page displays all powers in a responsive grid layout.
 

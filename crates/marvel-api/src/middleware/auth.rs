@@ -15,11 +15,10 @@ pub async fn auth_middleware(
         .ok_or_else(|| laravel::abort(401))?
         .to_string();
 
-    let user = state
-        .auth_service
-        .verify_token(&token)
-        .await
-        .map_err(|_| laravel::abort(401))?;
+    let user = state.auth_service.verify_token(&token).await.map_err(|e| {
+        tracing::warn!(error = %e, "rejected bearer token");
+        laravel::abort(401)
+    })?;
 
     request.extensions_mut().insert(AuthUser {
         id: user.id,

@@ -8,12 +8,13 @@ This guide covers how to start the API server and frontend for local development
 just dev-api
 ```
 
-This starts the Salvo API server with the following defaults:
+This starts the Laravel-Rust API server with the following defaults:
 - Host: `0.0.0.0`
 - Port: `8080`
 - Environment: `development`
 - Config directory: `./config`
-- Migrations directory: `./migrations`
+
+It does **not** run migrations. Run `just migrate` first (migrations are compiled into the binary).
 
 ### With Auto-Reload
 
@@ -23,21 +24,33 @@ just dev-api-watch
 
 This uses `cargo-watch` to automatically restart the server when source files change.
 
-### With CLI Arguments
+### Changing Host, Port and Environment
 
-The API server accepts CLI arguments that override config:
+`marvel-api` takes no server flags of its own. Use environment variables:
 
 ```bash
-cargo run -p marvel-api -- --host 127.0.0.1 --port 9000 --env production
+MARVEL_SERVER__HOST=127.0.0.1 MARVEL_SERVER__PORT=9000 MARVEL_ENV=production cargo run -p marvel-api
 ```
 
-| Flag | Default | Description |
-|------|---------|-------------|
-| `-h, --host` | `0.0.0.0` | Server bind address |
-| `-p, --port` | `8080` | Server port |
-| `-e, --env` | `development` | Environment (development, production, test) |
-| `--config-dir` | `./config` | Config file directory |
-| `--migrations-dir` | `./migrations` | Migrations directory |
+| Variable | Default | Description |
+|----------|---------|-------------|
+| `MARVEL_SERVER__HOST` | `0.0.0.0` | Server bind address |
+| `MARVEL_SERVER__PORT` | `8080` | Server port |
+| `MARVEL_ENV` | `development` | Selects `config/{env}.toml` (development, production, test) |
+| `MARVEL_CONFIG_DIR` | `./config` | Config file directory |
+
+### Framework Commands
+
+The binary also exposes Laravel-Rust console commands as subcommands:
+
+| Command | just recipe | Purpose |
+|---------|-------------|---------|
+| `marvel-api migrate` | `just migrate` | Run pending migrations |
+| `marvel-api migrate:status` | `just migrate-status` | List migrations and whether they ran |
+| `marvel-api migrate:fresh` | `just migrate-reset` | Drop all tables and re-run every migration |
+| `marvel-api make:migration <name>` | `just migrate-create` | Create a migration file |
+| `marvel-api route:list` | `just route-list` | List registered routes |
+| `marvel-api list` | - | List every available command |
 
 ### Health Check
 
@@ -61,7 +74,7 @@ Expected response:
 just dev-app-web
 ```
 
-This starts the Dioxus web dev server. The frontend will be available at `http://localhost:8081` (or the port shown in the terminal).
+This runs `dx serve --platform web -p marvel-app --port 3000`. The frontend is available at `http://localhost:3000`. It needs `dx` 0.8.0-alpha.4 (see [Setup](setup.md)).
 
 ### Desktop Frontend
 
@@ -69,7 +82,7 @@ This starts the Dioxus web dev server. The frontend will be available at `http:/
 just dev-app
 ```
 
-This starts the Dioxus desktop app with a native window.
+This runs `dx serve --platform desktop -p marvel-app` and opens a native window. Always start the desktop app through `dx`: plain `cargo run` doesn't bundle the CSS, so the window opens unstyled.
 
 ### Running Both
 
@@ -116,11 +129,10 @@ MARVEL_LOGGING__FORMAT=pretty  # development override
 
 ### Frontend
 
-The frontend reads:
-- `MARVEL_API_URL` — the API base URL (default: `http://localhost:8080`)
+The frontend reads `MARVEL_API_URL`, the API base URL (default `http://localhost:8080`). It is read with `option_env!`, so it is fixed **when the app is compiled**, not when it runs:
 
 ```bash
-MARVEL_API_URL=http://localhost:8080 cargo run -p marvel-app
+MARVEL_API_URL=http://localhost:9000 dx serve --platform web -p marvel-app --port 3000
 ```
 
 ## Default Ports
@@ -128,17 +140,19 @@ MARVEL_API_URL=http://localhost:8080 cargo run -p marvel-app
 | Service | Port |
 |---------|------|
 | API Server | 8080 |
-| Frontend (web dev server) | 8081 |
+| Frontend (web dev server, `just dev-app-web`) | 3000 |
+| Frontend (Docker nginx, `just docker-up`) | 8081 |
 | PostgreSQL (Docker) | 5432 |
-| Redis (if used) | 6379 |
 
 ## Development Workflow
 
-1. Start PostgreSQL: `just docker-up`
+1. Start PostgreSQL only: `just db-up`
 2. Run migrations: `just migrate`
 3. Start the API server: `just dev-api`
-4. In a separate terminal, start the frontend: `just dev-app-web`
-5. Open `http://localhost:8081` in your browser
+4. In a separate terminal, start the frontend: `just dev-app-web` (or `just dev-app` for desktop)
+5. Open `http://localhost:3000` in your browser
+
+To run everything in containers instead, use `just docker-up` and open `http://localhost:8081`. The API container applies pending migrations when it starts.
 
 ## Testing the API
 
@@ -149,7 +163,7 @@ curl http://localhost:8080/api/v1/health
 # Register a user
 curl -X POST http://localhost:8080/api/v1/auth/register \
   -H "Content-Type: application/json" \
-  -d '{"email":"test@example.com","password":"password123","role":null}'
+  -d '{"email":"test@example.com","password":"password123"}'
 
 # Login
 curl -X POST http://localhost:8080/api/v1/auth/login \

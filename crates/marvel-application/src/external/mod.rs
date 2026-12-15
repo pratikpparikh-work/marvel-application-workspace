@@ -1,3 +1,5 @@
+pub mod releases;
+
 use marvel_core::AppResult;
 use serde::{Deserialize, Serialize};
 

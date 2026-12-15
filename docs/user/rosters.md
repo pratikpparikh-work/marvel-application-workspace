@@ -4,118 +4,51 @@ This guide covers creating and managing custom rosters.
 
 ## What Are Rosters?
 
-Rosters are custom collections of characters that you create. Think of them as custom teams or character lists for organizing your favorite characters.
+Rosters are your own collections of characters, like custom teams. Each user has their own rosters, a character can be in several rosters, and a character can't be in the same roster twice.
 
 ## Viewing Your Rosters
 
-### Accessing the Rosters Page
+1. Click **Rosters** in the header navigation (or press `g` then `r`)
+2. The page lists your rosters with their member counts
+3. Click a roster to open it
 
-1. Click **Rosters** in the header navigation
-2. The rosters page displays all your custom rosters
+If you have none yet, the page shows *No rosters yet* with a **Browse characters** button.
 
-### Rosters List
+## Creating a Roster
 
-Each roster is displayed as a card with:
-- **Roster Name**
-- **Character Count** — number of characters in the roster
+Either:
 
-### Loading State
+- On the **Rosters** page, type a name in the *Name a new roster* box and press Enter, or
+- On any character card or detail page, click **+ / Add to roster** and create a new roster from there. The character is added to it straight away.
 
-While data is loading, skeleton placeholders are displayed.
+## Roster Detail Page
 
-### Empty State
+![Roster detail with an undo toast](images/5-roster-undo-toast.jpg)
 
-If you haven't created any rosters yet:
-- An empty state message is displayed: "No Rosters Found"
-- The message reads: "You haven't created any rosters yet."
+| Action | How |
+|--------|-----|
+| Rename | Click the roster name and type a new one |
+| Add a character | Type in **Quick add** and pick the character; or use **+ Add to roster** on a character |
+| Remove a character | Click **Remove** under the character. A toast offers **UNDO** for 5 seconds |
+| Delete the roster | Click **Delete roster**. A toast offers **UNDO** for 5 seconds |
 
-## Viewing Roster Details
+Character cards in a roster keep their ♥ (favorite) and + (add to another roster) buttons.
 
-### Accessing Roster Details
+Deleting a roster removes only the roster and its memberships; the characters stay.
 
-1. Click on a roster card from the rosters list
-2. The roster detail page opens with full information
+## Rosters in Search
 
-### Detail View
+The command palette (⌘K) lists matching rosters under **Rosters**, so you can jump to one by name. A character's detail page shows which of your rosters include them.
 
-The roster detail page shows:
-- **Roster Name**
-- **Created Date**
-- **Character List** — all characters in the roster
-- **Add Character** button — opens a modal to add characters
+## API
 
-### Loading State
-
-While loading, skeleton placeholders are displayed.
-
-### Error State
-
-If the roster cannot be loaded, an error message is displayed.
-
-## Creating Rosters
-
-Roster creation is managed through the API. See the [API Reference](../developer/api.md) for the `POST /rosters` endpoint.
-
-### Request Fields
+Rosters can also be managed through the API: `GET/POST /rosters`, `GET/PUT/DELETE /rosters/{id}`, `POST /rosters/{id}/characters`, `DELETE /rosters/{id}/characters/{character_id}`. See the [API Reference](../developer/api.md#rosters).
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `name` | string | Yes | Roster name (max 100 characters) |
 
-## Adding Characters to Rosters
-
-### Steps
-
-1. Navigate to the roster detail page
-2. Click the **Add Character** button
-3. An "Add Character to Roster" modal opens
-4. The modal shows all characters not already in the roster
-5. Check the checkbox next to each character you want to add
-6. The character is added immediately upon checking
-
-### Loading State
-
-While loading the character list, skeleton placeholders are displayed.
-
-### Error Handling
-
-If adding a character fails:
-- An error toast notification appears with details
-- The character is not added to the roster
-
-## Removing Characters from Rosters
-
-### Steps
-
-1. Navigate to the roster detail page
-2. Find the character you want to remove in the character list
-3. Click the **Remove** button next to the character
-
-### Error Handling
-
-If removing a character fails:
-- An error toast notification appears with details
-- The character remains in the roster
-
-## Editing Rosters
-
-Roster editing is managed through the API. See the [API Reference](../developer/api.md) for the `PUT /rosters/{id}` endpoint.
-
-## Deleting Rosters
-
-### Steps
-
-1. Navigate to the roster detail page
-2. Use the API to delete the roster: `DELETE /rosters/{id}`
-
-### Consequences
-
-- Deleting a roster also removes all roster-character associations (cascade delete)
-- Characters are not deleted, only their association with the roster
-
 ## Notes
 
-- Rosters are user-specific — each user has their own rosters
 - You must be logged in to manage rosters
-- A character can be in multiple rosters
-- A character cannot be added to the same roster twice
+- If an action fails, an error toast explains why and the change is rolled back in the UI

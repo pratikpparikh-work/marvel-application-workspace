@@ -35,6 +35,82 @@ pub struct CharacterResponse {
     pub appearances_count: usize,
     pub created_at: String,
     pub updated_at: String,
+    #[serde(default)]
+    pub releases: Option<ReleaseTagSummary>,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct ReleaseTagSummary {
+    #[serde(default)]
+    pub created: u64,
+    #[serde(default)]
+    pub reused: u64,
+    #[serde(default)]
+    pub tagged: u64,
+    #[serde(default)]
+    pub omdb_calls: u64,
+    #[serde(default)]
+    pub failed: bool,
+    pub message: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct SyncReport {
+    pub kind: String,
+    pub outcome: String,
+    pub total: u64,
+    pub created: u64,
+    pub updated: u64,
+    pub enriched: u64,
+    pub skipped: u64,
+    pub pending: u64,
+    pub needs_review: u64,
+    pub failed: u64,
+    pub tagged: u64,
+    pub omdb_calls: u64,
+    #[serde(default)]
+    pub messages: Vec<String>,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct SyncRun {
+    pub kind: String,
+    pub status: String,
+    pub started_at: String,
+    #[serde(default)]
+    pub total: u64,
+    #[serde(default)]
+    pub created: u64,
+    #[serde(default)]
+    pub updated: u64,
+    #[serde(default)]
+    pub failed: u64,
+    #[serde(default)]
+    pub pending: u64,
+    #[serde(default)]
+    pub omdb_calls: u64,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct ReleaseStatus {
+    pub omdb_configured: bool,
+    pub comic_source: Option<String>,
+    pub omdb_calls_today: u64,
+    pub omdb_daily_budget: u64,
+    #[serde(default)]
+    pub last_success: std::collections::BTreeMap<String, String>,
+    #[serde(default)]
+    pub running: Vec<String>,
+    #[serde(default)]
+    pub recent_runs: Vec<SyncRun>,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct MovieCandidate {
+    pub imdb_id: String,
+    pub title: String,
+    pub year: String,
+    pub in_catalog: bool,
 }
 
 #[derive(Debug, Deserialize)]
@@ -107,8 +183,12 @@ impl ApiClient {
         &self,
         token: &str,
         id: &str,
+        skip_releases: bool,
     ) -> Result<CharacterResponse, Box<dyn std::error::Error>> {
-        let url = format!("{}/api/v1/sync/id/{}", self.base_url, id);
+        let url = format!(
+            "{}/api/v1/sync/id/{}?skip_releases={}",
+            self.base_url, id, skip_releases
+        );
         let resp = self
             .client
             .get(&url)
@@ -124,8 +204,12 @@ impl ApiClient {
         &self,
         token: &str,
         query: &str,
+        skip_releases: bool,
     ) -> Result<Vec<CharacterResponse>, Box<dyn std::error::Error>> {
-        let query_string = serde_urlencoded::to_string([("q", query)])?;
+        let query_string = serde_urlencoded::to_string([
+            ("q", query.to_string()),
+            ("skip_releases", skip_releases.to_string()),
+        ])?;
         let url = format!("{}/api/v1/sync/search?{}", self.base_url, query_string);
         let resp = self
             .client
@@ -163,6 +247,119 @@ impl ApiClient {
         let data: PaginatedCharacters = resp.json().await?;
         Ok(data)
     }
+}
+
+impl ApiClient {
+    pub async fn list_releases(
+        &self,
+        token: &str,
+        start: chrono::NaiveDate,
+        end: chrono::NaiveDate,
+        kind: &str,
+        variants: bool,
+        query: Option<&str>,
+    ) -> Result<crate::releases::ReleaseList, Box<dyn std::error::Error>> {
+        let mut params: Vec<(&str, String)> = vec![
+            ("start", start.to_string()),
+            ("end", end.to_string()),
+            ("kind", kind.to_string()),
+            ("variants", variants.to_string()),
+        ];
+        if let Some(q) = query {
+            params.push(("q", q.to_string()));
+        }
+        let url = format!(
+            "{}/api/v1/releases?{}",
+            self.base_url,
+            serde_urlencoded::to_string(&params)?
+        );
+        let resp = self.client.get(&url).bearer_auth(token).send().await?;
+        json_or_error(resp).await
+    }
+}
+
+impl ApiClient {
+    pub async fn sync_movies(
+        &self,
+        token: &str,
+        imdb_id: Option<&str>,
+        force: bool,
+        delay_seconds: u64,
+    ) -> Result<SyncReport, Box<dyn std::error::Error>> {
+        let mut params: Vec<(&str, String)> = vec![
+            ("force", force.to_string()),
+            ("delay_seconds", delay_seconds.to_string()),
+        ];
+        if let Some(id) = imdb_id {
+            params.push(("imdb_id", id.to_string()));
+        }
+        let url = format!(
+            "{}/api/v1/sync/releases/movies?{}",
+            self.base_url,
+            serde_urlencoded::to_string(&params)?
+        );
+        let resp = self.client.post(&url).bearer_auth(token).send().await?;
+        json_or_error(resp).await
+    }
+
+    pub async fn sync_comics(
+        &self,
+        token: &str,
+        start: Option<chrono::NaiveDate>,
+        end: Option<chrono::NaiveDate>,
+    ) -> Result<SyncReport, Box<dyn std::error::Error>> {
+        let mut params: Vec<(&str, String)> = Vec::new();
+        if let Some(s) = start {
+            params.push(("start", s.to_string()));
+        }
+        if let Some(e) = end {
+            params.push(("end", e.to_string()));
+        }
+        let url = format!(
+            "{}/api/v1/sync/releases/comics?{}",
+            self.base_url,
+            serde_urlencoded::to_string(&params)?
+        );
+        let resp = self.client.post(&url).bearer_auth(token).send().await?;
+        json_or_error(resp).await
+    }
+
+    pub async fn release_status(
+        &self,
+        token: &str,
+    ) -> Result<ReleaseStatus, Box<dyn std::error::Error>> {
+        let url = format!("{}/api/v1/sync/releases/status", self.base_url);
+        let resp = self.client.get(&url).bearer_auth(token).send().await?;
+        json_or_error(resp).await
+    }
+
+    pub async fn discover_movies(
+        &self,
+        token: &str,
+        year: i32,
+    ) -> Result<Vec<MovieCandidate>, Box<dyn std::error::Error>> {
+        let url = format!(
+            "{}/api/v1/sync/releases/discover?year={}",
+            self.base_url, year
+        );
+        let resp = self.client.get(&url).bearer_auth(token).send().await?;
+        json_or_error(resp).await
+    }
+}
+
+pub async fn json_or_error<T: serde::de::DeserializeOwned>(
+    resp: reqwest::Response,
+) -> Result<T, Box<dyn std::error::Error>> {
+    let status = resp.status();
+    if status.is_success() {
+        return Ok(resp.json().await?);
+    }
+    let body: serde_json::Value = resp.json().await.unwrap_or(serde_json::Value::Null);
+    let message = body["error"]["message"]
+        .as_str()
+        .map(str::to_string)
+        .unwrap_or_else(|| status.to_string());
+    Err(format!("HTTP {}: {}", status.as_u16(), message).into())
 }
 
 #[cfg(test)]

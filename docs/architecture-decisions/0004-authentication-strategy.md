@@ -85,7 +85,7 @@ We will use **PQC (Post-Quantum Cryptography) tokens** for authentication and **
 2. If no PQC keys are configured, they are auto-generated at startup (ephemeral)
 3. The seeded admin user has a placeholder password hash
 4. Role-based access control is not yet enforced at the handler level
-5. HTTPS/TLS is required in production (via ACME or reverse proxy)
+5. HTTPS/TLS is required in production (via a reverse proxy; ACME was planned but isn't implemented)
 
 ## Alternatives Considered
 

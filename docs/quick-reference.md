@@ -32,8 +32,8 @@ A cheat sheet for common operations, commands, environment variables, and API en
 |---------|-------------|
 | `just dev-api` | Start API server |
 | `just dev-api-watch` | Start API server with auto-reload |
-| `just dev-app` | Start desktop frontend |
-| `just dev-app-web` | Start web frontend |
+| `just dev-app` | Start desktop frontend (`dx serve --platform desktop`) |
+| `just dev-app-web` | Start web frontend on http://localhost:3000 |
 | `just dev` | Start both API and desktop frontend |
 
 ### CLI
@@ -50,12 +50,14 @@ A cheat sheet for common operations, commands, environment variables, and API en
 | `just migrate-test` | Run migrations in test database |
 | `just migrate-status` | Show migration status (migrations only run forward) |
 | `just migrate-create name="name"` | Create new migration |
-| `just migrate-reset` | Drop and re-run all migrations |
+| `just migrate-reset` | Drop and re-run all migrations (destructive) |
+| `just route-list` | List all registered API routes |
 
 ### Docker
 | Command | Description |
 |---------|-------------|
-| `just docker-up` | Start PostgreSQL via Docker Compose |
+| `just db-up` | Start only PostgreSQL via Docker Compose (for local dev) |
+| `just docker-up` | Start the full stack: PostgreSQL, API (8080, migrates on start), frontend (8081) |
 | `just docker-down` | Stop Docker Compose services |
 | `just docker-build` | Build Docker image |
 
@@ -72,7 +74,7 @@ A cheat sheet for common operations, commands, environment variables, and API en
 |----------|---------|-------------|
 | `MARVEL_SERVER__HOST` | `0.0.0.0` | Server bind address |
 | `MARVEL_SERVER__PORT` | `8080` | Server port |
-| `MARVEL_SERVER__WORKERS` | `4` | Number of worker threads (dev: 8, prod: 8) |
+| `MARVEL_SERVER__WORKERS` | `4` | Not applied yet |
 
 ### Database
 | Variable | Default | Description |
@@ -85,8 +87,8 @@ A cheat sheet for common operations, commands, environment variables, and API en
 ### Cache
 | Variable | Default | Description |
 |----------|---------|-------------|
-| `MARVEL_CACHE__TYPE` | `moka` | Cache type: `moka` or `dashmap` |
-| `MARVEL_CACHE__TTL_SECONDS` | `300` | Cache TTL in seconds |
+| `MARVEL_CACHE__TYPE` | `moka` | Not applied yet (always Moka) |
+| `MARVEL_CACHE__TTL_SECONDS` | `300` | Not applied yet |
 | `MARVEL_CACHE__MAX_CAPACITY` | `10000` | Max cache entries |
 
 ### Authentication
@@ -98,7 +100,7 @@ A cheat sheet for common operations, commands, environment variables, and API en
 | `MARVEL_AUTH__PQC_SIGNING_PUBLIC_KEY` | (empty) | PEM-encoded PQC signing public key |
 | `MARVEL_AUTH__PQC_KEM_PRIVATE_KEY` | (empty) | PEM-encoded PQC KEM private key |
 | `MARVEL_AUTH__PQC_KEM_PUBLIC_KEY` | (empty) | PEM-encoded PQC KEM public key |
-| `MARVEL_AUTH__JWT_EXPIRY_SECONDS` | `3600` | Access token expiry (1 hour) |
+| `MARVEL_AUTH__JWT_EXPIRY_SECONDS` | `3600` | Access token expiry (1 hour; applies to PQC tokens) |
 | `MARVEL_AUTH__REFRESH_TOKEN_EXPIRY_SECONDS` | `604800` | Refresh token expiry (7 days) |
 | `MARVEL_AUTH__ARGON2_MEMORY_COST` | `65536` | Argon2 memory cost (64 MB) |
 | `MARVEL_AUTH__ARGON2_TIME_COST` | `3` | Argon2 time cost |
@@ -107,15 +109,15 @@ A cheat sheet for common operations, commands, environment variables, and API en
 ### Rate Limiting
 | Variable | Default | Description |
 |----------|---------|-------------|
-| `MARVEL_RATE_LIMIT__REQUESTS_PER_MINUTE` | `60` | Requests per minute per IP (prod: 120) |
-| `MARVEL_RATE_LIMIT__BURST` | `10` | Burst capacity |
+| `MARVEL_RATE_LIMIT__REQUESTS_PER_MINUTE` | `60` | Not applied yet (fixed at 60) |
+| `MARVEL_RATE_LIMIT__BURST` | `10` | Not applied yet (fixed at 10) |
 
-### ACME / TLS (Production)
+### ACME / TLS (not implemented; use a reverse proxy)
 | Variable | Default | Description |
 |----------|---------|-------------|
-| `MARVEL_ACME__ENABLED` | `false` | Enable ACME/TLS |
-| `MARVEL_ACME__DOMAINS` | `api.marvel-app.example.com` | TLS domains |
-| `MARVEL_ACME__CACHE_DIR` | `./acme-cache` | ACME cache directory |
+| `MARVEL_ACME__ENABLED` | `false` | Not applied |
+| `MARVEL_ACME__DOMAINS` | `api.marvel-app.example.com` | Not applied |
+| `MARVEL_ACME__CACHE_DIR` | `./acme-cache` | Not applied |
 
 ### Logging
 | Variable | Default | Description |
@@ -126,13 +128,21 @@ A cheat sheet for common operations, commands, environment variables, and API en
 ### Frontend
 | Variable | Default | Description |
 |----------|---------|-------------|
-| `MARVEL_API_URL` | `http://localhost:8080` | API URL for frontend |
+| `MARVEL_API_URL` | `http://localhost:8080` | API URL for frontend (compile time) |
 
 ### General
 | Variable | Default | Description |
 |----------|---------|-------------|
 | `MARVEL_ENV` | `development` | Environment: development, production, test |
 | `MARVEL_CONFIG_DIR` | `./config` | Config file directory |
+
+### Framework and Plain Overrides
+| Variable | Default | Description |
+|----------|---------|-------------|
+| `APP_KEY` | placeholder | Laravel-Rust application key (`marvel-api key:generate`) |
+| `APP_URL` / `APP_HOST` / `APP_PORT` | `http://localhost:8080` / `0.0.0.0` / `8080` | Laravel-Rust app settings |
+| `SUPERHERO_API_TOKEN` | — | Overrides `MARVEL_EXTERNAL__SUPERHERO_API_TOKEN` |
+| `JWT_SECRET` | — | Overrides `MARVEL_AUTH__JWT_SECRET` (unused by PQC tokens) |
 
 ## API Endpoints
 
@@ -221,15 +231,15 @@ All endpoints are under `http://{host}:{port}/api/v1`.
 
 ```bash
 # Start everything locally
-just docker-up && just migrate && just dev-api &
-just dev-app
+just db-up && just migrate && just dev-api &
+just dev-app-web   # http://localhost:3000
 
 # Run all checks
 just ci
 
 # Create and apply a migration
 just migrate-create name="add_new_column"
-# Edit the generated SQL file
+# Edit the generated .rs file (move it into migrations/ if the generator put it elsewhere)
 just migrate
 
 # Rebuild after changes

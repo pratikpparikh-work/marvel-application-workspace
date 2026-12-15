@@ -23,12 +23,15 @@ config.workspace = true
 dotenvy.workspace = true
 async-trait.workspace = true
 dashmap.workspace = true
-serde_json.workspace = true
+serde_json = { workspace = true, features = ["raw_value"] }
 rand.workspace = true
 serde = { workspace = true }
 reqwest = { workspace = true, features = ["json"] }
 base64.workspace = true
 sha2 = "0.10"
+toml = "0.8"
+tracing.workspace = true
+tokio = { workspace = true, features = ["time"] }
 
 [features]
 default = ["moka-cache"]
@@ -39,3 +42,7 @@ dashmap-cache = []
 [lib]
 name = "marvel_infrastructure"
 path = "src/lib.rs"
+
+[dev-dependencies]
+wiremock = "0.6"
+tokio = { workspace = true, features = ["macros", "rt-multi-thread", "time"] }

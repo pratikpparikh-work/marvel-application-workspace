@@ -6,6 +6,21 @@ This document describes the caching architecture and implementation.
 
 The application uses a cache abstraction layer to support multiple cache backends. The cache is used to store frequently accessed data and reduce database load.
 
+## Current Status
+
+The cache abstraction and two implementations exist, but **caching is not wired into any request path yet**:
+
+| Piece | Status |
+|-------|--------|
+| `Cache` trait (`marvel-application`) | Implemented |
+| `MokaCache`, `DashMapCache` (`marvel-infrastructure`) | Implemented, unit-tested |
+| `AppState.cache` | Built as `MokaCache::with_default_ttl(max_capacity)` in `crates/marvel-api/src/state.rs` |
+| Services / repositories | Do **not** read or write the cache; every request hits PostgreSQL |
+| `cache.type`, `cache.ttl_seconds` settings | Not applied (always Moka, built-in default TTL) |
+| `offline` / `dashmap-cache` features | Declared on `marvel-infrastructure`; nothing selects the cache by them |
+
+The sections on key strategy and cache-aside usage below describe the **intended design** for when caching is wired in.
+
 ## Cache Trait
 
 The `Cache` trait is defined in `crates/marvel-application/src/traits/cache.rs`:
@@ -74,13 +89,13 @@ Located at `crates/marvel-infrastructure/src/cache/dashmap_cache.rs`.
 
 **Description**: Fallback cache using DashMap for offline mode (when Moka is not available).
 
-**Usage**: Enabled via the `offline` feature flag:
+**Usage**: Intended to be selected by the `offline` feature flag (not wired up yet):
 
 ```bash
 cargo build --workspace --features offline
 ```
 
-## Cache Key Strategy
+## Cache Key Strategy (planned)
 
 Cache keys follow the pattern: `{entity-type}:{id}`
 
@@ -98,7 +113,7 @@ Cache keys follow the pattern: `{entity-type}:{id}`
 | `MARVEL_CACHE__TTL_SECONDS` | 300 (5 minutes) | Time-to-live for cache entries |
 | `MARVEL_CACHE__MAX_CAPACITY` | 10000 | Maximum number of cached entries |
 
-## Cache Usage in Services
+## Cache Usage in Services (planned)
 
 ### Read Operations
 

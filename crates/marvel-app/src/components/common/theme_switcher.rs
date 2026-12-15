@@ -27,6 +27,7 @@ pub fn ThemeSwitcher(props: ThemeSwitcherProps) -> Element {
 
     rsx! {
         button {
+            r#type: "button",
             class: "icon-btn theme-toggle",
             title: "Theme: {current.label()} (switch to {next.label()})",
             aria_label: "Switch theme to {next.label()}",

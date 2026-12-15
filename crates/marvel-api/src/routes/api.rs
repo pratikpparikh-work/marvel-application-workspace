@@ -2,7 +2,7 @@ use laravel::routing::Router;
 
 use crate::handlers::{
     appearance_handler, auth_handler, character_handler, favorite_handler, health, power_handler,
-    roster_handler, sync_handler, team_handler,
+    release_handler, roster_handler, sync_handler, team_handler,
 };
 use crate::middleware::auth_middleware;
 
@@ -63,6 +63,18 @@ fn protected(route: &mut Router) {
         roster_handler::remove_character,
     );
 
+    route.get("/releases", release_handler::list);
+    route.get("/releases/summary", release_handler::summary);
+    route.get("/releases/{id}", release_handler::get);
+    route.get(
+        "/characters/{character_id}/releases",
+        release_handler::list_by_character,
+    );
+
     route.get("/sync/id/{id}", sync_handler::sync_single);
     route.get("/sync/search", sync_handler::search);
+    route.post("/sync/releases/movies", sync_handler::sync_movies);
+    route.post("/sync/releases/comics", sync_handler::sync_comics);
+    route.get("/sync/releases/discover", sync_handler::discover);
+    route.get("/sync/releases/status", sync_handler::release_status);
 }

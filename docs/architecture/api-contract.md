@@ -17,12 +17,13 @@ All endpoints are prefixed with `/api/v1`. There is no version negotiation via h
 Requests flow through the following middleware layers (in order):
 
 ```
-1. LoggingMiddleware     — Logs request/response info
-2. StateHandler          — Injects AppState into request depot
-3. RateLimitMiddleware   — Per-IP rate limiting
-4. AuthMiddleware        — PQC bearer token validation (on protected routes)
-5. Router → Handler      — Route to the appropriate handler
+1. rate_limit_middleware — Global, per-IP: 60 requests/minute + 10 burst (HTTP 429 when exceeded)
+2. Router                — routes/api.rs, mounted under /api/v1
+3. auth_middleware       — Protected group only: PQC bearer token validation and revocation check (HTTP 401)
+4. Handler               — Receives AppState via Inject<AppState>; errors mapped in handlers/error.rs
 ```
+
+Request logging and tracing setup come from `middleware::init_tracing` and the framework's own request logging.
 
 ### Router Structure
 
@@ -36,7 +37,7 @@ api/v1/
 ├── health                     — GET /health (no auth)
 ├── characters/
 │   ├── GET /                  — List characters (with filters)
-│   ├── POST /                 — Create character (not in current routes)
+│   ├── POST /                 — Create character (NOT routed; characters come from sync)
 │   ├── GET /{id}              — Get character by ID
 │   ├── PUT /{id}              — Update character
 │   ├── DELETE /{id}           — Delete character
@@ -215,6 +216,72 @@ curl -X GET "http://localhost:8080/api/v1/sync/search?q=spider" \
 | `appearance.*`, `work.*`, `connections.*` | `Character.description` | Appended as formatted text |
 | `image.url` | `Character.description` | Stored as URL in description |
 
+## Releases
+
+Marvel movie and comic releases for the [release calendar](../user/calendar.md). The calendar reads only from Postgres; outside services are used by the sync routes. All routes need a bearer token. When `MARVEL_RELEASES__ENABLED=false` every route in this section returns **404**.
+
+### Reading
+
+| Method | Path | Description |
+|---|---|---|
+| GET | `/releases` | Releases between `start` and `end` (inclusive) |
+| GET | `/releases/summary` | Per-day counts for the year heat map: `{ "start", "end", "kind", "variants", "total", "days": [{ "date", "comics", "movies" }] }` |
+| GET | `/releases/{id}` | One release with its characters |
+| GET | `/characters/{character_id}/releases` | Every release tagged with a character |
+
+Query parameters for `/releases` and `/releases/summary`:
+
+| Parameter | Default | Notes |
+|---|---|---|
+| `start`, `end` | required | `YYYY-MM-DD`. The range is at most 366 days, else 400 `VALIDATION_ERROR` |
+| `kind` | all | `comic` or `movie` |
+| `variants` | `false` | Include variant covers |
+| `q` | none | Title or series contains (case-insensitive) |
+| `character_id` | none | Only releases tagged with this character |
+
+`GET /releases` returns `{ "start", "end", "kind", "variants", "count", "truncated", "releases": [Release] }`, ordered by date then title. Responses are cached for 5 minutes and the cache is cleared after every sync.
+
+A release:
+
+```json
+{
+  "id": "…", "kind": "movie", "title": "Avengers: Doomsday",
+  "release_date": "2026-12-18", "status": "announced", "date_may_change": true,
+  "source": "seed", "external_id": "tt21357150", "image_url": "https://…",
+  "series": null, "issue_number": null, "is_variant": false, "creators": [],
+  "price_cents": null, "foc_date": null,
+  "imdb_id": "tt21357150", "imdb_url": "https://www.imdb.com/title/tt21357150/",
+  "runtime_minutes": null, "rated": null, "director": "Anthony Russo, Joe Russo",
+  "genres": [], "imdb_rating": null,
+  "sync_state": "ok", "enriched_at": "2026-12-15T10:02:11Z",
+  "characters": [{ "id": "…", "alias": "Iron Man", "image_url": "…" }],
+  "previous_date": null
+}
+```
+
+`previous_date` is set when a sync moved the release date (from `release_date_history`). `sync_state` is one of `ok`, `pending`, `needs_review`, `stale`.
+
+### Sync (admin)
+
+| Method | Path | Description |
+|---|---|---|
+| POST | `/sync/releases/movies?imdb_id=&force=` | Load `movies.toml`, upsert films, enrich from OMDb |
+| POST | `/sync/releases/comics?start=&end=` | Import comics from the comic source for a window (default 8 weeks back to 26 ahead, at most 400 days) |
+| GET | `/sync/releases/discover?year=` | OMDb search for Marvel films of a year not yet in `movies.toml` |
+| GET | `/sync/releases/status` | Last runs, last success per kind, OMDb calls today and the daily budget (any signed-in user) |
+
+Non-admins get 403. Each sync returns a report:
+
+```json
+{ "kind": "movies", "outcome": "partial", "total": 40, "created": 0, "updated": 40,
+  "enriched": 12, "needs_review": 0, "pending": 28, "failed": 0, "tagged": 0,
+  "omdb_calls": 12, "messages": ["OMDb daily budget of 900 calls reached; …"] }
+```
+
+`outcome` is `success`, `partial`, `failed`, `skipped` (nothing to do, e.g. no OMDb key) or `already_running` (another sync of the same kind holds the lock). The CLI maps them to exit codes 0, 2, 1, 0 and 0.
+
+`POST /sync/{id}`, `/sync/search` and `/sync/all` also tag the synced characters with their releases and add a `releases` summary to each character (`{ "movies", "comics", "omdb_calls" }`). Pass `skip_releases=true` to leave releases out.
+
 ## Error Handling
 
 ### Error Response Format
@@ -285,25 +352,16 @@ Errors are categorized via `ErrorCategory`:
 
 ## Rate Limiting
 
-### Configuration
-
-| Setting | Default (dev) | Default (prod) |
-|---------|---------------|----------------|
-| `requests_per_minute` | 60 | 120 |
-| `burst` | 10 | 10 |
-
 ### Behavior
 
-- Limits are tracked per IP address using `X-Forwarded-For` header
-- Total allowed requests = `requests_per_minute + burst`
-- Uses a rolling 60-second window
-- Exceeded requests return HTTP 429
+- Applied globally to every route, including `/health` and `/auth/*`
+- Limits are tracked per client IP as reported by the framework (`request.ip()`); behind a proxy all clients may share one IP
+- Allowed requests per window = 60 + 10 burst = 70
+- Fixed 60-second window per IP, reset on the first request after it expires
+- Exceeded requests return HTTP 429; no `X-RateLimit-*` headers are sent
+- State is in memory, per API instance
 
-### Response Headers
-
-```
-X-RateLimit-Limit: 70
-```
+The values are fixed in `crates/marvel-api/src/middleware/rate_limit.rs`. The `[rate_limit]` config section (`requests_per_minute`, `burst`, and the production override of 120) is loaded but not applied yet.
 
 ## Filtering
 
@@ -361,41 +419,12 @@ All entity IDs are UUID v4 strings:
 
 ## CORS
 
-The API server includes CORS middleware for cross-origin requests (e.g., frontend on port 8081 accessing API on port 8080, or desktop app making HTTP requests).
+This repository registers **no CORS middleware** of its own. Cross-origin behaviour is whatever the Laravel-Rust framework does by default. The web dev server (`http://localhost:3000`) and the Docker frontend (`http://localhost:8081`) are both different origins from the API (`http://localhost:8080`), so check the headers before relying on them:
 
-### Configuration
-
-| Setting | Value |
-|---------|-------|
-| Allowed origins | All (`*`) |
-| Allowed methods | GET, POST, PUT, DELETE, OPTIONS |
-| Allowed headers | `Content-Type`, `Authorization` |
-| Credentials | Not enabled (uses Bearer PQC token, not cookies) |
-
-### Preflight Requests
-
-OPTIONS requests are automatically handled by the CORS middleware and return appropriate `Access-Control-Allow-*` headers.
-
-### Production Note
-
-For production, restrict allowed origins to specific domains instead of `*`:
-
-```rust
-let cors = Cors::new()
-    .allow_origin(["https://your-frontend-domain.com"])
-    .allow_methods(...)
-    .allow_headers(vec!["Content-Type", "Authorization"]);
+```bash
+curl -D - -o /dev/null -H "Origin: http://localhost:3000" http://localhost:8080/api/v1/health
 ```
 
-> **Note**: `allow_credentials(true)` cannot be combined with `allow_origin(Any)` in Salvo's CORS implementation.
+The desktop app is not subject to browser CORS rules.
 
-### Production Note
-
-For production, restrict allowed origins to specific domains instead of `*`:
-
-```rust
-let cors = Cors::new()
-    .allow_origin(["https://your-frontend-domain.com"])
-    .allow_methods(...)
-    .allow_headers(vec!["Content-Type", "Authorization"]);
-```
+If explicit CORS handling is needed, add a middleware in `crates/marvel-api/src/bootstrap.rs` (`with_middleware`) that allows `GET, POST, PUT, DELETE, OPTIONS` and the `Content-Type` and `Authorization` headers. Credentials are not needed: the API uses Bearer tokens, not cookies. In production, list specific origins rather than `*`.

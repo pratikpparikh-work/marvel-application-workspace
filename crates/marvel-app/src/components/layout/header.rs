@@ -6,12 +6,13 @@ use crate::hooks::use_auth;
 use crate::stores::auth_store::AuthStore;
 use crate::stores::ui_store::use_ui;
 
-const NAV: [(&str, &str); 5] = [
+const NAV: [(&str, &str); 6] = [
     ("characters", "Characters"),
     ("teams", "Teams"),
     ("powers", "Powers"),
     ("favorites", "Favorites"),
     ("rosters", "Rosters"),
+    ("releases", "Releases"),
 ];
 
 fn nav_route(key: &str) -> Route {
@@ -20,6 +21,9 @@ fn nav_route(key: &str) -> Route {
         "powers" => Route::PowerList {},
         "favorites" => Route::FavoriteList {},
         "rosters" => Route::RosterList {},
+        "releases" => {
+            crate::components::calendar::default_calendar_route(crate::calendar::CalendarView::Week)
+        }
         _ => Route::CharacterList {},
     }
 }
@@ -30,6 +34,7 @@ fn section_of(route: &Route) -> &'static str {
         Route::PowerList {} => "powers",
         Route::FavoriteList {} => "favorites",
         Route::RosterList {} | Route::RosterDetail { .. } => "rosters",
+        Route::CalendarPage { .. } => "releases",
         _ => "characters",
     }
 }
@@ -41,6 +46,22 @@ pub fn Header() -> Element {
     let router = router();
     let route = use_route::<Route>();
     let active = section_of(&route);
+    let api = crate::hooks::use_api_client();
+    let health = use_resource(move || {
+        let client = api.map(|a| a.read().clone());
+        async move {
+            match client {
+                Some(c) => c.health().await.ok(),
+                None => None,
+            }
+        }
+    });
+    let releases_enabled = health
+        .read()
+        .clone()
+        .flatten()
+        .and_then(|h| h.get("releases")?.get("enabled")?.as_bool())
+        .unwrap_or(true);
     let user_email = auth
         .as_ref()
         .and_then(|a| a.store.read().user.as_ref().map(|u| u.email.clone()));
@@ -68,7 +89,7 @@ pub fn Header() -> Element {
             nav {
                 class: "nav",
                 aria_label: "Main",
-                for (key, label) in NAV {
+                for (key, label) in NAV.into_iter().filter(|(k, _)| releases_enabled || *k != "releases") {
                     a {
                         key: "{key}",
                         class: if active == key { "nav-link is-active" } else { "nav-link" },

@@ -74,9 +74,8 @@ Response format includes pagination metadata:
 
 ## Rate Limiting
 
-- Default: 60 requests per minute + 10 burst per IP
-- Production: 120 requests per minute + 10 burst
-- Exceeded: HTTP 429 with `X-RateLimit-Limit` header
+- 60 requests per minute + 10 burst per client IP, in all environments (the `[rate_limit]` config is not applied yet)
+- Exceeded: HTTP 429; no rate-limit headers are sent
 
 ---
 
@@ -109,13 +108,13 @@ Register a new user account.
 |-------|------|----------|-------------|
 | `email` | string | Yes | Valid email address |
 | `password` | string | Yes | 8-128 characters, must include uppercase, lowercase, and digit |
-| `role` | string | No | `admin`, `moderator`, or `user` (default: `user`) |
+
+New accounts always get the `user` role. A `role` field in the body is ignored, so clients can't register themselves as `admin`.
 
 ```json
 {
   "email": "user@example.com",
-  "password": "password123",
-  "role": null
+  "password": "Password123"
 }
 ```
 
@@ -125,7 +124,7 @@ Register a new user account.
 {
   "id": "550e8400-e29b-41d4-a716-446655440000",
   "email": "user@example.com",
-  "role": "admin",
+  "role": "user",
   "created_at": "2024-01-01T00:00:00Z"
 }
 ```
@@ -196,12 +195,20 @@ Refresh an expired access token using a refresh token.
 
 ### `POST /auth/logout`
 
-Revoke the current access token.
+Revoke the current access token and, optionally, a refresh token. Revoked tokens are stored as SHA-256 hashes in the `revoked_tokens` table and are rejected until they expire.
 
 **Headers**
 
 ```
 Authorization: Bearer <access_token>
+```
+
+**Request body** (optional)
+
+```json
+{
+  "refresh_token": "<refresh_token>"
+}
 ```
 
 **Response** `200 OK`
@@ -215,6 +222,8 @@ Authorization: Bearer <access_token>
 ---
 
 ## Characters
+
+> There is no `POST /characters` route. Characters are created by the [sync endpoints](#sync-external-api) (or seed data).
 
 ### `GET /characters`
 
@@ -256,6 +265,7 @@ List characters with optional filtering and search.
         }
       ],
       "appearances_count": 3,
+      "image_url": "https://www.superherotoo.com/images/620.jpg",
       "created_at": "2024-01-01T00:00:00Z",
       "updated_at": "2024-01-01T00:00:00Z"
     }
@@ -769,6 +779,8 @@ Remove a character from a roster.
 ### `GET /sync/id/{id}`
 
 Sync a character from SuperheroAPI by its API ID.
+
+Sync is idempotent. Characters are matched on `external_id` (the SuperheroAPI ID): an existing character gets its alignment and `image_url` refreshed, and a new one is created with both set. Requires `SUPERHERO_API_TOKEN` (or `MARVEL_EXTERNAL__SUPERHERO_API_TOKEN`).
 
 **Path Parameters**
 

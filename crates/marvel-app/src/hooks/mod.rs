@@ -2,6 +2,7 @@ pub mod use_api_client;
 pub mod use_auth;
 pub mod use_characters;
 pub mod use_favorites;
+pub mod use_releases;
 pub mod use_rosters;
 pub mod use_teams;
 

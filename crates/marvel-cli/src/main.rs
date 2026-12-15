@@ -8,6 +8,7 @@ mod api_client;
 mod auth;
 mod catalog;
 mod commands;
+mod releases;
 
 use api_client::ApiClient;
 use auth::TokenStore;
@@ -68,12 +69,18 @@ enum Commands {
     Sync {
         #[arg(short, long, help = "SuperheroAPI character ID (e.g., 1)")]
         id: String,
+
+        #[arg(long, help = "Do not look up or tag releases for this character")]
+        skip_releases: bool,
     },
 
     #[command(about = "Search SuperheroAPI and sync all matching characters")]
     Search {
         #[arg(short, long, help = "Search query (character name)")]
         query: String,
+
+        #[arg(long, help = "Do not look up or tag releases for these characters")]
+        skip_releases: bool,
     },
 
     #[command(about = "Sync all characters from the catalog into the local database")]
@@ -92,6 +99,15 @@ enum Commands {
             help = "Seconds to wait between sync requests"
         )]
         delay_seconds: u64,
+
+        #[arg(long, help = "Do not look up or tag releases for these characters")]
+        skip_releases: bool,
+    },
+
+    #[command(about = "Release calendar: list, sync and inspect movie and comic releases")]
+    Releases {
+        #[command(subcommand)]
+        command: releases::ReleaseCommands,
     },
 
     #[command(about = "List synced characters from the local database")]
@@ -126,13 +142,17 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
         Commands::Logout => commands::logout(&api_client, &token_store).await,
         Commands::Whoami => commands::whoami(&api_client, &token_store).await,
-        Commands::Sync { id } => commands::sync_character(&api_client, &token_store, id).await,
-        Commands::Search { query } => {
-            commands::search_and_sync(&api_client, &token_store, query).await
+        Commands::Sync { id, skip_releases } => {
+            commands::sync_character(&api_client, &token_store, id, *skip_releases).await
         }
+        Commands::Search {
+            query,
+            skip_releases,
+        } => commands::search_and_sync(&api_client, &token_store, query, *skip_releases).await,
         Commands::SyncAll {
             limit,
             delay_seconds,
+            skip_releases,
         } => {
             commands::sync_all_from_catalog(
                 &api_client,
@@ -140,6 +160,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 &cli.catalog,
                 *limit,
                 *delay_seconds,
+                *skip_releases,
             )
             .await
         }
@@ -148,6 +169,13 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             limit,
             search,
         } => commands::list_characters(&api_client, &token_store, *page, *limit, search).await,
+        Commands::Releases { command } => {
+            match releases::run(&api_client, &token_store, command).await {
+                Ok(0) => Ok(()),
+                Ok(code) => std::process::exit(code),
+                Err(e) => Err(e),
+            }
+        }
     };
 
     if let Err(e) = result {

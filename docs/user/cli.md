@@ -117,6 +117,29 @@ The catalog is a JSON array of character objects. The built-in catalog is at `cr
 
 Only entries with `"publisher": "Marvel"` are synced. The `id` field must match the SuperheroAPI character ID.
 
+### `releases`
+
+Release calendar commands. Listing needs any signed-in user; the sync commands need an admin.
+
+| Command | What it does |
+|---|---|
+| `releases list [--view day\|3day\|workweek\|week\|month\|year] [--date D] [--start D --end D] [--kind comic\|movie\|all] [--variants] [-q TEXT]` | Prints the releases for a calendar range, grouped by day |
+| `releases sync-movies [--imdb-id ttNNN] [--force] [--delay-seconds N]` | Loads `data/releases/movies.toml` and enriches the films from OMDb |
+| `releases sync-comics [--start D] [--end D]` | Imports comics from the comic source (default window 8 weeks back to 26 ahead) |
+| `releases sync-all [--delay-seconds N]` | Movies, then comics |
+| `releases discover --year N` | Lists OMDb Marvel films for a year that aren't in `movies.toml` yet |
+| `releases status` | Last runs, last success per kind, and OMDb calls used today against the daily budget |
+
+```bash
+marvel-cli releases list --view week --date 2026-12-16
+marvel-cli releases sync-movies
+marvel-cli releases status
+```
+
+Sync commands print a summary (new, updated, enriched, needs review, pending, failed, OMDb calls) and exit with **0** on success, **2** on a partial run (some items pending or failed), **1** on failure. A sync that finds another sync of the same kind running prints `movies sync already running` and exits 0.
+
+`sync`, `search` and `sync-all` also tag the characters with their films and comics and print a line such as `Releases: 9 films, 5 comics (1 OMDb call)`. Add `--skip-releases` to leave releases out.
+
 ### `list`
 
 List characters from the local database (verifies the sync worked).
@@ -212,9 +235,9 @@ marvel-cli (clap + reqwest)
     │
     │ HTTP (REST API)
     ▼
-marvel-api (Salvo server)
+marvel-api (Laravel-Rust server)
     │
-    │ SQL (SQLx)
+    │ SQL (Laravel-Rust DB layer)
     ▼
 PostgreSQL
 ```

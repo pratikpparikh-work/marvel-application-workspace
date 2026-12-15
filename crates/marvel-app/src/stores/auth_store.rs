@@ -86,7 +86,7 @@ pub struct AuthStoreProviderProps {
 
 #[component]
 pub fn AuthStoreProvider(props: AuthStoreProviderProps) -> Element {
-    let auth_store = use_signal(|| {
+    let auth_store = crate::util::use_root_signal(|| {
         let mut store = AuthStore::default();
         if let Some(token) = AuthStore::load_token() {
             if let Some(claims) = crate::util::decode_token_claims(&token) {
@@ -100,7 +100,7 @@ pub fn AuthStoreProvider(props: AuthStoreProviderProps) -> Element {
         }
         store
     });
-    let api_client = use_signal(|| {
+    let api_client = crate::util::use_root_signal(|| {
         let base_url = std::option_env!("MARVEL_API_URL")
             .unwrap_or("http://localhost:8080")
             .to_string();

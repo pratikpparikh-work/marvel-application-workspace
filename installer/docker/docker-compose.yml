@@ -9,7 +9,6 @@ services:
       - "5432:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
-      - ../../migrations:/docker-entrypoint-initdb.d
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U marvel"]
       interval: 5s
@@ -20,6 +19,7 @@ services:
     build:
       context: ../..
       dockerfile: installer/docker/Dockerfile
+    command: ["sh", "-c", "marvel-api migrate --force && exec marvel-api"]
     ports:
       - "8080:8080"
     environment:
@@ -27,8 +27,13 @@ services:
       MARVEL_DATABASE__URL: postgres://marvel:marvel@postgres/marvel
       MARVEL_AUTH__JWT_SECRET: change-this-to-a-secure-random-string-at-least-32-bytes
       MARVEL_ENV: development
-      MARVEL_EXTERNAL__SUPERHERO_API_TOKEN: f48f77abf5334bd00dadb23dc5e513be
-      SUPERHERO_API_TOKEN: f48f77abf5334bd00dadb23dc5e513be
+      MARVEL_EXTERNAL__SUPERHERO_API_TOKEN: ${SUPERHERO_API_TOKEN:-}
+      SUPERHERO_API_TOKEN: ${SUPERHERO_API_TOKEN:-}
+      MARVEL_EXTERNAL__OMDB_API_KEY: ${OMDB_API_KEY:-}
+      MARVEL_EXTERNAL__COMIC_SOURCE: ${COMIC_SOURCE:-file}
+      MARVEL_RELEASES__ENABLED: ${RELEASES_ENABLED:-true}
+      MARVEL_RELEASES__MOVIES_FILE: /app/data/releases/movies.toml
+      MARVEL_RELEASES__COMICS_DIR: /app/data/releases/comics
       APP_KEY: base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
       APP_URL: http://localhost:8080
       APP_HOST: 0.0.0.0

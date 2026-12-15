@@ -51,43 +51,16 @@ MARVEL_DATABASE__POOL_SIZE=20
 
 ## Cache Configuration
 
-### Moka Cache (Default)
-
-In-memory cache using the Moka library.
-
-| Variable | Default | Description |
-|----------|---------|-------------|
-| `MARVEL_CACHE__TYPE` | `moka` | Cache type |
-| `MARVEL_CACHE__TTL_SECONDS` | `300` | Cache entry TTL (5 minutes) |
-| `MARVEL_CACHE__MAX_CAPACITY` | `10000` | Maximum cache entries |
-
-### Cache Tuning
-
-- **TTL**: Lower TTL for frequently changing data, higher TTL for static data
-- **Max Capacity**: Set based on available memory and data size
-- **DashMap**: Use for offline/single-instance deployments; Moka is the default
-
-### Cache Keys
-
-Cache keys follow the pattern: `{entity-type}:{id}` (e.g., `character:550e8400-e29b-41d4-a716-446655440000`)
-
-### Cache Invalidation
-
-> **Note**: The current implementation does not invalidate cache entries on update. Cache entries expire based on TTL. This may cause brief data staleness after updates.
+A Moka cache is constructed in `AppState` (capacity from `MARVEL_CACHE__MAX_CAPACITY`), but **no service reads or writes it yet**, so every request goes to PostgreSQL. `MARVEL_CACHE__TYPE` and `MARVEL_CACHE__TTL_SECONDS` are not applied. Database tuning (pool size, indexes) is what matters for scale today. See [Caching](../architecture/caching.md).
 
 ## Rate Limiting
 
-### Configuration
-
-| Variable | Default | Description |
-|----------|---------|-------------|
-| `MARVEL_RATE_LIMIT__REQUESTS_PER_MINUTE` | `60` (dev) / `120` (prod) | Requests per minute per IP |
-| `MARVEL_RATE_LIMIT__BURST` | `10` | Burst capacity |
+The limiter is fixed in code at **60 requests per minute + 10 burst per client IP**, in memory, per API instance. The `MARVEL_RATE_LIMIT__*` variables are not applied yet.
 
 ### Tuning
 
-- Increase for high-traffic APIs
-- Use a reverse proxy (nginx) for distributed rate limiting
+- With N instances behind a load balancer, a client can make up to N × 70 requests per minute
+- Behind a reverse proxy, all clients may appear as the proxy's IP and share one budget; rate-limit at the proxy (nginx `limit_req`) instead
 - Monitor 429 responses to detect abuse
 
 ## PQC Token Configuration
@@ -136,31 +109,20 @@ MARVEL_AUTH__PQC_USE_KEM=false
 
 > **Warning**: Changing Argon2 parameters affects only new password hashes. Existing hashes remain valid.
 
-## ACME/TLS Configuration
+## TLS
 
-### Production TLS
-
-```bash
-MARVEL_ACME__ENABLED=true
-MARVEL_ACME__DOMAINS=api.marvel-app.example.com
-MARVEL_ACME__CACHE_DIR=/var/lib/marvel-api/acme-cache
-```
-
-### Tuning
-
-- Use a dedicated ACME cache directory for persistence
-- Ensure the domain resolves to the server's IP
-- Port 80 and 443 must be accessible for ACME challenges
+The API does not implement ACME; the `MARVEL_ACME__*` settings are not applied. Terminate TLS at a reverse proxy or load balancer (nginx, HAProxy, Caddy, a cloud load balancer) and forward plain HTTP to `marvel-api` on port 8080.
 
 ## Load Balancing
 
 For multi-instance deployments:
 
-1. **Database**: Use a managed PostgreSQL with read replicas
-2. **Cache**: Use a shared cache solution or accept per-instance Moka caches
-3. **Rate Limiting**: Move to a distributed rate limiter (e.g., Redis-based)
-4. **Session**: No server-side sessions needed (stateless PQC tokens)
-5. **File Storage**: No local file storage (all data in database)
+1. **PQC signing keys (required)**: Set the same `MARVEL_AUTH__PQC_SIGNING_PRIVATE_KEY` and `MARVEL_AUTH__PQC_SIGNING_PUBLIC_KEY` on every instance. Without them, each instance generates its own key pair at startup and rejects tokens issued by the others, so users are randomly logged out
+2. **Database**: Use a managed PostgreSQL with read replicas
+3. **Migrations**: Run `marvel-api migrate --force` once per release, not from every instance at the same moment
+4. **Rate Limiting**: Per-instance today; use the load balancer for a global limit
+5. **Sessions**: No server-side sessions (PQC tokens); revocations are shared through the `revoked_tokens` table
+6. **File Storage**: No local file storage (all data in database)
 
 ### Example Architecture
 

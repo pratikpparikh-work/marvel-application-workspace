@@ -9,7 +9,7 @@ The application follows a **3-layer Clean/ hexagonal architecture** with strict 
 ```
 ┌─────────────────────────────────────────────────────────┐
 │                    Presentation Layer                    │
-│  marvel-api (Salvo backend)  marvel-app (Dioxus UI)      │
+│  marvel-api (Laravel-Rust)   marvel-app (Dioxus UI)      │
 ├─────────────────────────────────────────────────────────┤
 │                    Application Layer                     │
 │  marvel-application (services, DTOs, traits)             │
@@ -38,8 +38,8 @@ Plus supporting infrastructure:
 | `marvel-core` | Shared Kernel | Errors (`AppError`, `AppResult`), types (`Id`, `Paginated`, `Timestamp`, `Layer`), constants |
 | `marvel-domain` | Domain | Entities (`Character`, `Team`, `Power`, `User`, `Favorite`, `Roster`, `Appearance`, `RosterCharacter`), value objects (`Alias`, `RealName`, `Email`), enums (`Alignment`, `Status`, `Role`, `PowerCategory`, `MediaType`) |
 | `marvel-application` | Application | Services (`CharacterService`, `TeamService`, `PowerService`, `AuthService`, `FavoriteService`, `RosterService`, `AppearanceService`, `SyncService`), DTOs, queries, traits (repository, cache, auth), validation |
-| `marvel-infrastructure` | Infrastructure | PostgreSQL repositories, Moka/DashMap cache implementations, Argon2 password hasher, PQC token service, `AppConfig` |
-| `marvel-api` | Presentation (backend) | Salvo web server, HTTP handlers, middleware (auth, rate limiting, logging, session), router configuration |
+| `marvel-infrastructure` | Infrastructure | PostgreSQL repositories (Laravel-Rust DB layer), revoked-token store, Moka/DashMap cache implementations, Argon2 password hasher, PQC token service, SuperheroAPI client, `AppConfig` |
+| `marvel-api` | Presentation (backend) | Laravel-Rust application (`bootstrap.rs`), routes (`routes/api.rs`), HTTP handlers, middleware (auth, rate limiting), tracing setup, embedded migrations |
 | `marvel-app` | Presentation (frontend) | Dioxus web/desktop application, API client, state management, UI components |
 | `marvel-cli` | Presentation (CLI) | Rust CLI tool using clap + reqwest for syncing characters via the API |
 
@@ -47,15 +47,16 @@ Plus supporting infrastructure:
 
 ```
 marvel-core ← marvel-domain ← marvel-application ← marvel-infrastructure ← marvel-api
-                                                                                ↖
-                                                                                 marvel-app (also depends on marvel-application for DTOs)
+                                         ↖___________________________________/
+                                         (marvel-api also uses application services directly)
 
-marvel-cli (standalone client, depends only on clap + reqwest, calls the API at runtime)
+marvel-app  (standalone Dioxus client: own API types, calls the API over HTTP)
+marvel-cli  (standalone client: clap + reqwest, calls the API over HTTP)
 ```
 
 ### Rules
 
-1. **No upward dependencies**: Infrastructure never imports application; application defines traits, infrastructure implements them
+1. **No upward dependencies**: Application never imports infrastructure; application defines traits (repositories, token service, hasher, external API), infrastructure implements them
 2. **Domain has no infrastructure dependencies**: Pure Rust, no DB or HTTP crates
 3. **All cross-crate types must be defined in core or domain**
 
@@ -63,10 +64,11 @@ marvel-cli (standalone client, depends only on clap + reqwest, calls the API at 
 
 | Concern | Technology | Crate |
 |---------|-----------|-------|
-| Web Framework | Salvo 1.2 | `salvo` |
+| Web Framework | Laravel-Rust 0.3 | `laravel-rust` (crate imported as `laravel`) |
 | Frontend | Dioxus 0.8.0-alpha.4 | `dioxus`, `dioxus-desktop` |
-| Database | PostgreSQL 16 | `sqlx` (async) |
-| Cache | Moka (default), DashMap (offline) | `moka`, `dashmap` |
+| Database | PostgreSQL 16 | Laravel-Rust database layer (`database-postgres` feature) |
+| Migrations | Forward-only Rust migrations embedded at build time | `laravel::db::migrations!` |
+| Cache | Moka (constructed in `AppState`, not yet used by services) | `moka`, `dashmap` |
 | Password Hashing | Argon2id | `argon2` |
 | Authentication | PQC tokens (ML-DSA-44/SLH-DSA) | `ml-dsa`, `slh-dsa`, `ml-kem` |
 | Configuration | config crate | `config` |
@@ -82,27 +84,24 @@ marvel-cli (standalone client, depends only on clap + reqwest, calls the API at 
 ### API Request Flow
 
 ```
-1. HTTP Request (Salvo)
+1. HTTP Request (Laravel-Rust server, /api/v1 prefix)
    ↓
-2. LoggingMiddleware (logs request)
+2. rate_limit_middleware (global, per-IP: 60/min + 10 burst)
    ↓
-3. StateHandler (injects AppState into request depot)
+3. Router (routes/api.rs)
    ↓
-4. RateLimitMiddleware (per-IP rate limiting)
+4. auth_middleware (protected group only: verifies the PQC bearer token,
+   checks revoked_tokens, inserts AuthUser into request extensions)
    ↓
-5. Router → Handler (e.g., character_handler::list)
+5. Handler (e.g., character_handler::list) — AppState injected with Inject<AppState>
    ↓
-   6. AuthMiddleware (validates PQC bearer token)
+6. Service Layer (e.g., CharacterService::list)
    ↓
-7. Service Layer (e.g., CharacterService::list)
+7. Repository Layer (e.g., PostgresCharacterRepository::find_all)
    ↓
-8. Repository Layer (e.g., PostgresCharacterRepository::find_all)
+8. Database (PostgreSQL via laravel::db)
    ↓
-9. Cache Layer (MokaCache - check cache first)
-   ↓
-10. Database (PostgreSQL via sqlx)
-    ↓
-11. Response (JSON) → HTTP Response
+9. Response (JSON); errors mapped by handlers/error.rs
 ```
 
 ### Frontend Request Flow
@@ -134,9 +133,7 @@ marvel-cli (standalone client, depends only on clap + reqwest, calls the API at 
    ↓
 4. Repository layer executes SQL (INSERT/UPDATE/DELETE)
    ↓
-5. Cache is NOT invalidated (entries expire by TTL)
-   ↓
-6. Response sent back to frontend
+5. Response sent back to frontend
 ```
 
 ### Read Operations
@@ -148,11 +145,9 @@ marvel-cli (standalone client, depends only on clap + reqwest, calls the API at 
    ↓
 3. Service layer calls repository
    ↓
-4. Repository checks cache first
+4. Repository queries the database (no caching today; see [Caching](caching.md))
    ↓
-5. If cache miss → query database → store in cache
-   ↓
-6. Response sent back to frontend
+5. Response sent back to frontend
 ```
 
 ## Layer Responsibilities
@@ -188,23 +183,26 @@ marvel-cli (standalone client, depends only on clap + reqwest, calls the API at 
 
 - **Purpose**: HTTP API server
 - **Contains**: Route definitions, request handlers, middleware
-- **Rules**: Depends on all inner layers, uses Salvo framework
-- **Key files**: `app.rs`, `handlers/`, `middleware/`
+- **Rules**: Depends on all inner layers, uses the Laravel-Rust framework
+- **Key files**: `main.rs`, `bootstrap.rs`, `state.rs`, `routes/api.rs`, `handlers/`, `middleware/`, `extractors/`
 
 ### Presentation Layer (Frontend)
 
 - **Purpose**: User interface
 - **Contains**: Dioxus components, API client, state management
-- **Rules**: Depends on application layer for DTOs/types
-- **Key files**: `app.rs`, `components/`, `api/`, `hooks/`, `stores/`
+- **Rules**: Standalone; defines its own API types in `api/types.rs` and talks to the API over HTTP
+- **Key files**: `app.rs`, `routes.rs`, `components/`, `api/`, `hooks/`, `stores/` (auth, UI, library with undo), `util.rs`
 
 ## Cross-Cutting Concerns
 
 ### Configuration
 
 Configuration is loaded from:
-1. TOML files (`config/default.toml` + `config/{env}.toml`)
-2. Environment variables (`MARVEL_*` prefix)
+1. TOML files (`config/default.toml` + `config/{env}.toml`, directory from `MARVEL_CONFIG_DIR`)
+2. Environment variables (`MARVEL_*` prefix, `__` as separator)
+3. Plain overrides: `DATABASE_URL`, `JWT_SECRET`, `SUPERHERO_API_TOKEN`
+
+The Laravel-Rust framework also reads `APP_KEY`, `APP_URL`, `APP_HOST` and `APP_PORT`.
 
 ### Logging
 

@@ -22,6 +22,8 @@ pub struct AppConfig {
     pub logging: LoggingConfig,
     #[serde(default)]
     pub external: ExternalApiConfig,
+    #[serde(default)]
+    pub releases: ReleasesConfig,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -174,9 +176,81 @@ impl Default for LoggingConfig {
     }
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ExternalApiConfig {
+    #[serde(default)]
     pub superhero_api_token: String,
+    #[serde(default)]
+    pub omdb_api_key: String,
+    #[serde(default = "default_omdb_base_url")]
+    pub omdb_base_url: String,
+    #[serde(default = "default_comic_source")]
+    pub comic_source: String,
+}
+
+fn default_omdb_base_url() -> String {
+    "https://www.omdbapi.com/".to_string()
+}
+
+fn default_comic_source() -> String {
+    "file".to_string()
+}
+
+impl Default for ExternalApiConfig {
+    fn default() -> Self {
+        Self {
+            superhero_api_token: String::new(),
+            omdb_api_key: String::new(),
+            omdb_base_url: default_omdb_base_url(),
+            comic_source: default_comic_source(),
+        }
+    }
+}
+
+impl ExternalApiConfig {
+    pub fn omdb_configured(&self) -> bool {
+        !self.omdb_api_key.trim().is_empty()
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ReleasesConfig {
+    pub enabled: bool,
+    pub movies_file: String,
+    pub comics_dir: String,
+    pub omdb_daily_budget: u32,
+    pub request_timeout_seconds: u64,
+    pub max_retries: u32,
+    pub circuit_breaker_threshold: u32,
+    pub enrich_max_age_hours: i64,
+    pub stale_after_days: i64,
+    pub window_weeks_back: i64,
+    pub window_weeks_ahead: i64,
+}
+
+impl Default for ReleasesConfig {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            movies_file: "data/releases/movies.toml".to_string(),
+            comics_dir: "data/releases/comics".to_string(),
+            omdb_daily_budget: 900,
+            request_timeout_seconds: 10,
+            max_retries: 3,
+            circuit_breaker_threshold: 5,
+            enrich_max_age_hours: 24,
+            stale_after_days: 30,
+            window_weeks_back: 8,
+            window_weeks_ahead: 26,
+        }
+    }
+}
+
+fn env_source() -> config::Environment {
+    config::Environment::with_prefix("MARVEL")
+        .prefix_separator("_")
+        .separator("__")
 }
 
 impl AppConfig {
@@ -184,7 +258,7 @@ impl AppConfig {
         let builder = config::Config::builder()
             .add_source(config::File::with_name(&format!("{}/default", config_dir)).required(false))
             .add_source(config::File::with_name(&format!("{}/{}", config_dir, env)).required(false))
-            .add_source(config::Environment::with_prefix("MARVEL").separator("__"));
+            .add_source(env_source());
 
         let config = builder
             .build()
@@ -225,5 +299,33 @@ impl AppConfig {
 
     pub fn refresh_token_expiry(&self) -> Duration {
         Duration::from_secs(self.auth.refresh_token_expiry_seconds)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn nested_env_vars_use_single_underscore_after_prefix() {
+        let vars = std::collections::HashMap::from([
+            (
+                "MARVEL_RELEASES__OMDB_DAILY_BUDGET".to_string(),
+                "123".to_string(),
+            ),
+            (
+                "MARVEL_EXTERNAL__OMDB_API_KEY".to_string(),
+                "fake-key".to_string(),
+            ),
+        ]);
+        let config = config::Config::builder()
+            .add_source(env_source().source(Some(vars)))
+            .build()
+            .unwrap();
+        assert_eq!(config.get_int("releases.omdb_daily_budget").unwrap(), 123);
+        assert_eq!(
+            config.get_string("external.omdb_api_key").unwrap(),
+            "fake-key"
+        );
     }
 }

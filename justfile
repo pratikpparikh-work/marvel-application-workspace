@@ -70,13 +70,13 @@ dev-api:
 dev-api-watch:
     cargo watch -x "run -p marvel-api"
 
-# Start the Dioxus desktop app
+# Start the Dioxus desktop app (dx bundles the CSS/assets; plain cargo run starts with no styles)
 dev-app:
-    cargo run -p marvel-app --no-default-features --features desktop
+    dx serve --platform desktop -p marvel-app
 
-# Start the Dioxus web dev server
+# Start the Dioxus web dev server (requires dioxus-cli matching the dioxus version: cargo binstall dioxus-cli@0.8.0-alpha.4)
 dev-app-web:
-    cargo run -p marvel-app
+    dx serve --platform web -p marvel-app --port 3000
 
 # --- CLI ---
 
@@ -95,7 +95,7 @@ cli-watch:
 # Start both API and frontend
 dev:
     cargo run -p marvel-api &
-    cargo run -p marvel-app --no-default-features --features desktop
+    dx serve --platform desktop -p marvel-app
 
 # --- Database ---
 
@@ -127,13 +127,25 @@ e2e:
 e2e-sync:
     python3 -I test/e2e/sync_flows.py
 
+# Sync release calendar data (movies, then comics) through a running API; needs an admin login
+cli-sync-releases:
+    cargo run -p marvel-cli -- releases sync-all
+
+# Check the release endpoints against a running server (MARVEL_API_URL, default http://127.0.0.1:8080)
+e2e-calendar:
+    python3 -I test/e2e/calendar_flows.py
+
 # List all registered routes
 route-list:
     cargo run -p marvel-api -- route:list
 
 # --- Docker ---
 
-# Start PostgreSQL and Redis via Docker Compose
+# Start only PostgreSQL via Docker Compose (for local development with `just dev-api`)
+db-up:
+    docker-compose -f installer/docker/docker-compose.yml up -d postgres
+
+# Start the full containerized stack: PostgreSQL, API (runs pending migrations on start), nginx frontend
 docker-up:
     docker-compose -f installer/docker/docker-compose.yml up -d
 
@@ -157,8 +169,8 @@ uninstall:
     rm -f /usr/local/bin/marvel-api /usr/local/bin/marvel-app
 
 # --- Offline Fallback (no network required for cached deps) ---
-# Uses axum instead of Salvo, dashmap instead of Moka, config crate instead of Figment,
-# and manual signal-based routing instead of dioxus-router.
+# Checks the build with marvel-infrastructure's `offline` feature (DashMap cache flag).
+# Note: no code selects the cache by this flag yet; AppState always builds MokaCache.
 offline-check:
     cargo check --workspace --features offline
 

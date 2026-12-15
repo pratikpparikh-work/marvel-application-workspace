@@ -153,6 +153,6 @@ All three must pass before merging.
 | `crates/marvel-api/src/app.rs` | All API routes |
 | `crates/marvel-app/src/app.rs` | Frontend routes |
 | `crates/marvel-cli/src/main.rs` | CLI entry point and command definitions |
-| `migrations/*.sql` | Database schema |
+| `migrations/*.rs` | Database schema (forward-only Laravel-Rust migrations) |
 | `test/conftest.rs` | Test setup utilities |
 | `test/integration/*.rs` | Integration tests |

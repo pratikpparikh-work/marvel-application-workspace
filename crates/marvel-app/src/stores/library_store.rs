@@ -477,13 +477,13 @@ pub fn LibraryProvider(props: LibraryProviderProps) -> Element {
     let api = use_context::<Signal<ApiClient>>();
     let toasts = use_context::<Signal<ToastStore>>();
     let library = Library {
-        favorites: use_signal(HashSet::new),
-        favorite_items: use_signal(Vec::new),
-        rosters: use_signal(Vec::new),
-        loaded: use_signal(|| false),
-        hidden: use_signal(HashSet::new),
-        cancelled: use_signal(HashSet::new),
-        next_ticket: use_signal(|| 0),
+        favorites: crate::util::use_root_signal(HashSet::new),
+        favorite_items: crate::util::use_root_signal(Vec::new),
+        rosters: crate::util::use_root_signal(Vec::new),
+        loaded: crate::util::use_root_signal(|| false),
+        hidden: crate::util::use_root_signal(HashSet::new),
+        cancelled: crate::util::use_root_signal(HashSet::new),
+        next_ticket: crate::util::use_root_signal(|| 0),
         api,
         toasts,
         auth,

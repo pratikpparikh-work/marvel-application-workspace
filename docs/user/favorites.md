@@ -11,7 +11,7 @@ Favorites allow you to mark characters as your personal favorites. Favorite char
 ### From the Characters Page
 
 1. Navigate to the **Characters** page
-2. On any character card, click the **★ Favorite** button
+2. On any character card, click **♥**, or click **Favorite** on the character's detail page
 3. A success toast notification appears: "Added to favorites!"
 
 ### From Character Details
@@ -48,7 +48,7 @@ If you haven't favorited any characters yet:
 
 ### From the Favorites Page
 
-The favorites list displays the same character cards as the characters page. The favorite button on each card can be used to toggle the favorite status.
+The favorites list displays the same character cards as the characters page. Click ♥ on a card to remove it. A toast offers **UNDO** for 5 seconds.
 
 ### Error Handling
 

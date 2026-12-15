@@ -106,7 +106,7 @@ pub struct ToastProviderProps {
 
 #[component]
 pub fn ToastProvider(props: ToastProviderProps) -> Element {
-    let toast_store = use_signal(ToastStore::default);
+    let toast_store = crate::util::use_root_signal(ToastStore::default);
     use_context_provider(|| toast_store);
     rsx! {
         {props.children}

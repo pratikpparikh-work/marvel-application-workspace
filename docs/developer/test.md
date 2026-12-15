@@ -9,7 +9,9 @@ The project uses Rust's built-in test framework with `tokio` for async tests. Te
 | Type | Location | Description |
 |------|----------|-------------|
 | Unit tests | Inline `#[cfg(test)]` modules in source files | Test individual functions, methods, and types |
-| Integration tests | `test/integration/` | Test cross-crate interactions and API handlers |
+| Integration tests | `test/integration/` | Cross-crate tests. **Not wired into any Cargo target, so `cargo test` doesn't run them** |
+| API tests | `crates/marvel-api/tests/transformation.rs` | In-process tests of the Laravel-Rust app using `laravel::testing` (e.g. health is public under `/api/v1`) |
+| End-to-end | `test/e2e/*.py` | Python scripts that exercise a running server over HTTP |
 
 ## Running Tests
 
@@ -56,17 +58,24 @@ The test database is configured in `config/test.toml`:
 [server]
 port = 0  # random port for test isolation
 
+[laravel]
+app_key = "base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
+app_url = "http://localhost"
+
 [database]
 url = "postgres://marvel:marvel@localhost/marvel_test"
 pool_size = 5
 
 [auth]
-pqc_algorithm = "ml-dsa"
+jwt_secret = "test-secret-key-for-testing-only-32-bytes"
 jwt_expiry_seconds = 3600
 
 [logging]
 level = "error"
 format = "pretty"
+
+[external]
+superhero_api_token = ""
 ```
 
 ### Setting Up the Test Database
@@ -76,8 +85,6 @@ format = "pretty"
 createdb -O marvel marvel_test
 
 # Run migrations on the test database
-MARVEL_ENV=test sqlx migrate run
-# or
 just migrate-test
 ```
 
@@ -101,8 +108,8 @@ The test infrastructure is in `test/conftest.rs`:
 ## Running Tests with Specific Features
 
 ```bash
-# Run tests with offline feature (uses DashMap cache instead of Moka)
-cargo test --workspace --features offline
+# Run tests with the offline feature enabled (compiles the DashMap code path; caching is not wired in yet)
+cargo test -p marvel-infrastructure --features offline
 
 # Run tests without default features
 cargo test -p marvel-app --no-default-features --features desktop
@@ -159,6 +166,32 @@ Tests character creation with value objects and domain entities.
 - `test/integration/team_api.rs` — Team CRUD operations
 - `test/integration/favorite_api.rs` — Favorite management
 - `test/integration/roster_api.rs` — Roster management
+
+## End-to-End Checks
+
+Two Python scripts (standard library only) exercise a **running** API:
+
+```bash
+# Start the stack first, e.g. just db-up && just migrate && just dev-api
+just e2e        # test/e2e/api_flows.py: auth, CRUD, favorites, rosters, logout/revocation, error cases
+just e2e-sync   # test/e2e/sync_flows.py: sync endpoints and database row counts
+```
+
+| Variable | Default | Used by |
+|----------|---------|---------|
+| `MARVEL_API_URL` | `http://127.0.0.1:8080` | both scripts |
+| `DATABASE_URL` | `postgres://marvel:marvel@localhost/marvel` | `e2e-sync` (runs `psql` for row counts) |
+| `SUPERHERO_API_TOKEN` in `.env` | — | `e2e-sync` (read from the repo's `.env`; redacted in output) |
+
+Each script prints a pass/fail line per check and exits non-zero on failure. They register throwaway users (`e2e-…@example.com`, `sync-…@example.com`).
+
+## API Tests
+
+```bash
+just test-api   # includes crates/marvel-api/tests/transformation.rs
+```
+
+These build the app with `bootstrap::application(config).create()` using `config/test.toml` and call routes in-process.
 
 ## Testing Sync Functionality
 
@@ -234,7 +267,7 @@ cargo test --workspace
 ## Test Best Practices
 
 1. **Unit tests**: Keep tests in the same file as the code being tested, in a `#[cfg(test)] mod tests` block
-2. **Integration tests**: Use `test/conftest.rs` helpers for setup
+2. **Integration tests**: Use `test/conftest.rs` helpers for setup (and add a `[[test]]` target if they should run with `cargo test`)
 3. **Database tests**: Use the `marvel_test` database; each test should be independent
 4. **Async tests**: Use `#[tokio::test]` for async test functions
 5. **Assertions**: Use descriptive assertion messages for complex checks

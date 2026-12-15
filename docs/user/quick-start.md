@@ -7,8 +7,12 @@ Get started with the Marvel Character Manager in under 5 minutes.
 ### Web App
 
 1. Ensure the API server is running (see [Developer Setup](../developer/setup.md) if you need to start it)
-2. Open your browser and go to: `http://localhost:8080`
-3. The web interface will load with the Marvel Character Manager dashboard
+2. Open your browser:
+   - Development (`just dev-app-web`): `http://localhost:3000`
+   - Docker Compose (`just docker-up`): `http://localhost:8081`
+3. You'll be taken to the login page; after signing in you land on **Characters**
+
+`http://localhost:8080` is the API, not the web app.
 
 ### Desktop App
 
@@ -16,7 +20,7 @@ Get started with the Marvel Character Manager in under 5 minutes.
    ```bash
    just dev-app
    ```
-2. A native desktop window will open with the Marvel Character Manager
+2. A native desktop window will open with the Marvel Character Manager. Start it with `just dev-app` (which uses `dx`); plain `cargo run` opens an unstyled window.
 
 ## Registering an Account
 
@@ -40,25 +44,23 @@ After logging in:
 - You can browse all characters, teams, and powers
 - You can manage your favorites and custom rosters
 
-## First Look at the Dashboard
+## First Look
 
-After logging in, you'll see the **HomePage** with:
-- **Browse Characters** — View all characters in a grid
-- **Browse Teams** — View all teams
-- **Browse Powers** — View all powers
-- **My Rosters** — View your custom rosters
-- **Login/Register** — Account management
+After logging in you land on the **Characters** gallery. The header links to **Characters, Teams, Powers, Favorites and Rosters**, and has search (⌘K), a theme switch and a shortcuts help (?).
+
+See the [App Tour](app-tour.md) for screenshots and every feature.
 
 ## Browsing Characters
 
-1. Click **Browse Characters** from the home page or navigation bar
-2. Characters are displayed in a responsive grid with:
-   - Character alias (e.g., "Spider-Man")
-   - Real name (e.g., "Peter Parker")
-   - Alignment badge (Hero, Villain, Anti-Hero)
-   - Status badge (Active, Retired, Deceased)
-   - Favorite button (★)
-3. Click on a character card to view full details
+1. Open **Characters** (or press `g` then `c`)
+2. Characters are displayed as portrait cards with alias, real name and an alignment badge
+3. Narrow the grid with **Filter by name** or the **All / Heroes / Villains / Anti-heroes** buttons
+4. Use the card's ♥ to favorite it, or + to add it to a roster
+5. Click a card to open the character's detail page
+
+## Adding Characters
+
+New characters come from SuperheroAPI. Press **⌘K**, type a name, and choose **Search the Superhero API for "…"**. Matches are imported with their portraits and power stats. You can also sync from the API or the CLI, as below.
 
 ## Syncing Characters from SuperheroAPI
 
@@ -138,6 +140,7 @@ psql -U marvel -d marvel -c "SELECT alias, real_name, alignment FROM characters 
 
 ## Next Steps
 
+- [App Tour](app-tour.md)
 - [Managing Characters](characters.md)
 - [Managing Teams](teams.md)
 - [Managing Powers](powers.md)

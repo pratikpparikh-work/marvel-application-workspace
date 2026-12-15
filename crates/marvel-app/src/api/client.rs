@@ -132,6 +132,57 @@ impl ApiClient {
         self.handle_response(response).await
     }
 
+    fn release_query(
+        start: chrono::NaiveDate,
+        end: chrono::NaiveDate,
+        kind: &str,
+        variants: bool,
+        character_id: Option<&str>,
+    ) -> String {
+        let mut q = format!("start={start}&end={end}&kind={kind}&variants={variants}");
+        if let Some(id) = character_id {
+            q.push_str(&format!("&character_id={}", encode_query(id)));
+        }
+        q
+    }
+
+    pub async fn list_releases(
+        &self,
+        start: chrono::NaiveDate,
+        end: chrono::NaiveDate,
+        kind: &str,
+        variants: bool,
+        character_id: Option<&str>,
+    ) -> Result<ReleaseList, String> {
+        let q = Self::release_query(start, end, kind, variants, character_id);
+        self.get(&format!("/api/v1/releases?{q}")).await
+    }
+
+    pub async fn release_summary(
+        &self,
+        start: chrono::NaiveDate,
+        end: chrono::NaiveDate,
+        kind: &str,
+        variants: bool,
+        character_id: Option<&str>,
+    ) -> Result<ReleaseSummary, String> {
+        let q = Self::release_query(start, end, kind, variants, character_id);
+        self.get(&format!("/api/v1/releases/summary?{q}")).await
+    }
+
+    pub async fn get_release(&self, id: &str) -> Result<Release, String> {
+        self.get(&format!("/api/v1/releases/{}", encode_query(id)))
+            .await
+    }
+
+    pub async fn character_releases(&self, character_id: &str) -> Result<ReleaseList, String> {
+        self.get(&format!(
+            "/api/v1/characters/{}/releases",
+            encode_query(character_id)
+        ))
+        .await
+    }
+
     pub async fn health(&self) -> Result<serde_json::Value, String> {
         self.get("/api/v1/health").await
     }

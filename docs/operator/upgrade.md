@@ -25,8 +25,8 @@ git pull origin main
 # List new migration files
 ls -la migrations/
 
-# Check if migrations are pending
-sqlx migrate info
+# Check which migrations have run (uses the currently installed binary)
+marvel-api migrate:status
 ```
 
 ### 3. Build Release Binary
@@ -39,12 +39,10 @@ cargo build --workspace --release
 
 ### 4. Run Database Migrations
 
-> **Important**: Run migrations BEFORE starting the new version if there are schema changes.
+> **Important**: Systemd and manual installs don't migrate on start. Run the **new** binary's migrations before starting it. Docker Compose does this automatically when the `api` container starts.
 
 ```bash
-just migrate
-# or
-sqlx migrate run
+./target/release/marvel-api migrate --force
 ```
 
 ### 5. Update Binary
@@ -62,10 +60,8 @@ sudo systemctl restart marvel-api
 #### Docker Deployment
 
 ```bash
-# Rebuild and restart containers
-docker-compose down
-docker-compose build
-docker-compose up -d
+# Rebuild and restart containers; the api container applies new migrations on start
+docker-compose -f installer/docker/docker-compose.yml up -d --build
 ```
 
 #### Manual Deployment
@@ -126,21 +122,13 @@ just release
 cp target/release/marvel-api /usr/local/bin/
 ```
 
-### 3. Revert Database Migrations (if needed)
+### 3. Undo Schema Changes (if needed)
 
-> **Warning**: Only revert migrations if the new version made schema changes that are incompatible with the old version.
-
-```bash
-# Revert the last migration
-just migrate-revert
-
-# Revert multiple migrations if needed
-sqlx migrate revert
-```
+Migrations are forward-only; there is no revert command. If the new version's schema changes are incompatible with the old version, either ship a new migration that reverses them, or restore the pre-upgrade backup.
 
 ### 4. Restore Database from Backup (if needed)
 
-If migrations cannot be reverted cleanly:
+If the schema can't be fixed forward:
 
 ```bash
 # Restore from backup
@@ -201,7 +189,7 @@ cargo build -p marvel-app --no-default-features --features desktop --release
 
 | Change | Impact | Mitigation |
 |--------|--------|------------|
-| Database schema changes | Requires migration | Run migrations before upgrade |
+| Database schema changes | Requires migration | Run `marvel-api migrate --force` with the new binary (automatic in Docker Compose) |
 | New required env vars | Server fails to start | Add new env vars before upgrade |
 | API endpoint changes | Frontend breaks | Deploy frontend and backend together |
 | Config format changes | Config not loaded | Update config files |
@@ -253,6 +241,6 @@ git checkout main
 ## Questions?
 
 If you encounter issues during upgrade:
-1. Check the [Troubleshooting Guide](troubleshooting.md)
+1. Check the [Troubleshooting Guide](../troubleshooting.md)
 2. Review the release notes
 3. Check for known issues in the project's issue tracker

@@ -73,7 +73,6 @@ services:
       - "5432:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
-      - ../../migrations:/docker-entrypoint-initdb.d
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U marvel"]
       interval: 5s
@@ -84,7 +83,7 @@ services:
 - **Image**: PostgreSQL 16
 - **Port**: 5432
 - **Health check**: `pg_isready -U marvel`
-- **Migrations**: Auto-applied on first start via `/docker-entrypoint-initdb.d`
+- **Migrations**: Not handled by PostgreSQL. The API container applies them (below).
 - **Data volume**: `postgres_data`
 
 #### 2. API Server
@@ -94,13 +93,19 @@ services:
     build:
       context: ../..
       dockerfile: installer/docker/Dockerfile
+    command: ["sh", "-c", "marvel-api migrate --force && exec marvel-api"]
     ports:
       - "8080:8080"
     environment:
       DATABASE_URL: postgres://marvel:marvel@postgres/marvel
       MARVEL_DATABASE__URL: postgres://marvel:marvel@postgres/marvel
-      MARVEL_AUTH__PQC_ALGORITHM: ml-dsa
+      MARVEL_AUTH__JWT_SECRET: <set a real secret>
       MARVEL_ENV: development
+      SUPERHERO_API_TOKEN: <your SuperheroAPI token>
+      APP_KEY: base64:<generated key>
+      APP_URL: http://localhost:8080
+      APP_HOST: 0.0.0.0
+      APP_PORT: 8080
     depends_on:
       postgres:
         condition: service_healthy
@@ -109,7 +114,9 @@ services:
 - **Dockerfile**: `installer/docker/Dockerfile`
 - **Port**: 8080
 - **Depends on**: PostgreSQL (with health check)
-- **Environment**: Database URL, PQC algorithm, environment
+- **Startup**: runs `marvel-api migrate --force` (pending migrations are applied on **every** start), then `exec marvel-api`. A failed migration stops the container.
+- **Migrations are embedded** in the binary, so new migrations need `docker-compose up -d --build api`.
+- **Environment**: Database URL, Laravel-Rust app settings (`APP_*`), SuperheroAPI token, environment
 
 #### 3. Frontend
 
@@ -128,7 +135,7 @@ services:
 
 - **Dockerfile**: `installer/docker/Dockerfile.frontend`
 - **Port**: 8081 (maps to nginx port 80)
-- **Environment**: `MARVEL_API_URL` pointing to API service
+- **API URL**: compiled into the bundle at build time (default `http://localhost:8080`, which works when the browser runs on the Docker host). The `MARVEL_API_URL` runtime variable in the compose file has no effect.
 - **Served by**: nginx:alpine
 
 ### Dockerfile (API)
@@ -258,15 +265,9 @@ server {
 }
 ```
 
-### ACME/TLS
+### TLS
 
-The application supports ACME (Let's Encrypt) for automatic TLS certificate management:
-
-```bash
-MARVEL_ACME__ENABLED=true
-MARVEL_ACME__DOMAINS=api.marvel-app.example.com
-MARVEL_ACME__CACHE_DIR=/var/lib/marvel-api/acme-cache
-```
+Terminate TLS at the reverse proxy above. The API does not implement ACME; the `MARVEL_ACME__*` settings in `config/production.toml` are loaded but not applied.
 
 ## Environment Variables for Production
 
@@ -275,10 +276,12 @@ MARVEL_ACME__CACHE_DIR=/var/lib/marvel-api/acme-cache
 | `MARVEL_ENV` | `production` | Environment |
 | `MARVEL_DATABASE__URL` | `postgres://marvel:marvel@db-host/marvel` | Database URL |
 | `MARVEL_AUTH__PQC_ALGORITHM` | `ml-dsa` | PQC signing algorithm |
-| `MARVEL_SERVER__WORKERS` | `8` | Worker threads |
+| `MARVEL_AUTH__PQC_SIGNING_PRIVATE_KEY` | PEM | Persistent signing key (required for restarts and multiple instances) |
+| `MARVEL_AUTH__PQC_SIGNING_PUBLIC_KEY` | PEM | Matching public key |
+| `SUPERHERO_API_TOKEN` | (secret) | SuperheroAPI token for sync |
+| `APP_KEY` | `base64:…` | Laravel-Rust application key |
+| `APP_URL` | `https://api.example.com` | Public API URL |
 | `MARVEL_DATABASE__POOL_SIZE` | `20` | DB connection pool |
-| `MARVEL_RATE_LIMIT__REQUESTS_PER_MINUTE` | `120` | Rate limit |
-| `MARVEL_ACME__ENABLED` | `true` | Enable TLS |
 | `MARVEL_LOGGING__LEVEL` | `info` | Log level |
 | `MARVEL_LOGGING__FORMAT` | `json` | Log format |
 
@@ -286,7 +289,7 @@ MARVEL_ACME__CACHE_DIR=/var/lib/marvel-api/acme-cache
 
 1. **Non-root user**: API runs as `marvel` user (not root)
 2. **Minimal runtime image**: Ubuntu 24.04 with only ca-certificates
-3. **TLS**: Use ACME or reverse proxy for HTTPS
-4. **Secrets**: Never commit `.env` with real secrets to version control
+3. **TLS**: Terminate HTTPS at a reverse proxy (ACME is not implemented in the API)
+4. **Secrets**: Never commit `.env`, real tokens or keys to version control, including `docker-compose.yml` and `.env.example`
 5. **Database**: Use connection pooling, set appropriate timeouts
 6. **Rate limiting**: Enabled by default to prevent abuse
