@@ -8,7 +8,7 @@ pub use auth::{
     Argon2Hasher, JwtService, PqcAlgorithm, PqcSigningKeys, PqcTokenService, decode_pem_key,
 };
 pub use cache::{Cache, DashMapCache, MokaCache};
-pub use config::AppConfig;
+pub use config::{AppConfig, ExternalApiConfig, ReleasesConfig};
 pub use external::SuperheroApiClientImpl;
 pub use persistence::Database;
 pub use persistence::models::{
@@ -17,6 +17,6 @@ pub use persistence::models::{
 };
 pub use persistence::postgres::{
     PostgresAppearanceRepository, PostgresCharacterRepository, PostgresFavoriteRepository,
-    PostgresPowerRepository, PostgresRevokedTokenRepository, PostgresRosterRepository,
-    PostgresTeamRepository, PostgresUserRepository,
+    PostgresPowerRepository, PostgresReleaseRepository, PostgresRevokedTokenRepository,
+    PostgresRosterRepository, PostgresTeamRepository, PostgresUserRepository,
 };

@@ -1,0 +1,288 @@
+# Curated Marvel Studios films for the release calendar.
+#
+# Every imdb_id was checked against OMDb (?i=) on 2026-12-15.
+# characters lists SuperheroAPI ids and aliases: a character synced with
+# that external id, or with that alias, is tagged on the film.
+# release_date seeds the calendar offline; set release_date_override to pin
+# a date that OMDb must not change. Casts of announced films may change.
+
+[[movies]]
+imdb_id = "tt0371746"
+title = "Iron Man"
+release_date = 2008-05-02
+status = "released"
+characters = ["346", "Iron Man"]
+
+[[movies]]
+imdb_id = "tt0800080"
+title = "The Incredible Hulk"
+release_date = 2008-06-13
+status = "released"
+characters = ["332", "Hulk", "4", "Abomination"]
+
+[[movies]]
+imdb_id = "tt1228705"
+title = "Iron Man 2"
+release_date = 2010-05-07
+status = "released"
+characters = ["346", "Iron Man", "703", "War Machine", "107", "Black Widow", "489", "Nick Fury"]
+
+[[movies]]
+imdb_id = "tt0800369"
+title = "Thor"
+release_date = 2011-05-06
+status = "released"
+characters = ["659", "Thor", "414", "Loki", "313", "Hawkeye"]
+
+[[movies]]
+imdb_id = "tt0458339"
+title = "Captain America: The First Avenger"
+release_date = 2011-07-22
+status = "released"
+characters = ["149", "Captain America", "550", "Red Skull", "714", "Winter Soldier"]
+
+[[movies]]
+imdb_id = "tt0848228"
+title = "The Avengers"
+release_date = 2012-05-04
+status = "released"
+characters = ["346", "Iron Man", "149", "Captain America", "659", "Thor", "332", "Hulk", "107", "Black Widow", "313", "Hawkeye", "414", "Loki", "489", "Nick Fury"]
+
+[[movies]]
+imdb_id = "tt1300854"
+title = "Iron Man 3"
+release_date = 2013-05-03
+status = "released"
+characters = ["346", "Iron Man", "703", "War Machine"]
+
+[[movies]]
+imdb_id = "tt1981115"
+title = "Thor: The Dark World"
+release_date = 2013-11-08
+status = "released"
+characters = ["659", "Thor", "414", "Loki"]
+
+[[movies]]
+imdb_id = "tt1843866"
+title = "Captain America: The Winter Soldier"
+release_date = 2014-04-04
+status = "released"
+characters = ["149", "Captain America", "107", "Black Widow", "251", "Falcon", "714", "Winter Soldier", "489", "Nick Fury"]
+
+[[movies]]
+imdb_id = "tt2015381"
+title = "Guardians of the Galaxy"
+release_date = 2014-08-01
+status = "released"
+characters = ["630", "Star-Lord", "275", "Gamora", "303", "Groot", "566", "Rocket Raccoon", "234", "Drax the Destroyer", "487", "Nebula"]
+
+[[movies]]
+imdb_id = "tt2395427"
+title = "Avengers: Age of Ultron"
+release_date = 2015-05-01
+status = "released"
+characters = ["346", "Iron Man", "149", "Captain America", "659", "Thor", "332", "Hulk", "107", "Black Widow", "313", "Hawkeye", "579", "Scarlet Witch", "697", "Vision", "680", "Ultron"]
+
+[[movies]]
+imdb_id = "tt0478970"
+title = "Ant-Man"
+release_date = 2015-07-17
+status = "released"
+characters = ["31", "Ant-Man", "251", "Falcon"]
+
+[[movies]]
+imdb_id = "tt3498820"
+title = "Captain America: Civil War"
+release_date = 2016-05-06
+status = "released"
+characters = ["149", "Captain America", "346", "Iron Man", "107", "Black Widow", "251", "Falcon", "714", "Winter Soldier", "703", "War Machine", "106", "Black Panther", "620", "Spider-Man", "579", "Scarlet Witch", "697", "Vision", "313", "Hawkeye", "31", "Ant-Man"]
+
+[[movies]]
+imdb_id = "tt1211837"
+title = "Doctor Strange"
+release_date = 2016-11-04
+status = "released"
+characters = ["226", "Doctor Strange"]
+
+[[movies]]
+imdb_id = "tt3896198"
+title = "Guardians of the Galaxy Vol. 2"
+release_date = 2017-05-05
+status = "released"
+characters = ["630", "Star-Lord", "275", "Gamora", "303", "Groot", "566", "Rocket Raccoon", "234", "Drax the Destroyer", "487", "Nebula", "431", "Mantis"]
+
+[[movies]]
+imdb_id = "tt2250912"
+title = "Spider-Man: Homecoming"
+release_date = 2017-07-07
+status = "released"
+characters = ["620", "Spider-Man", "346", "Iron Man", "701", "Vulture"]
+
+[[movies]]
+imdb_id = "tt3501632"
+title = "Thor: Ragnarok"
+release_date = 2017-11-03
+status = "released"
+characters = ["659", "Thor", "332", "Hulk", "414", "Loki", "321", "Hela", "684", "Valkyrie", "226", "Doctor Strange"]
+
+[[movies]]
+imdb_id = "tt1825683"
+title = "Black Panther"
+release_date = 2018-02-16
+status = "released"
+characters = ["106", "Black Panther"]
+
+[[movies]]
+imdb_id = "tt4154756"
+title = "Avengers: Infinity War"
+release_date = 2018-04-27
+status = "released"
+characters = ["346", "Iron Man", "149", "Captain America", "659", "Thor", "332", "Hulk", "107", "Black Widow", "620", "Spider-Man", "106", "Black Panther", "226", "Doctor Strange", "630", "Star-Lord", "275", "Gamora", "303", "Groot", "566", "Rocket Raccoon", "234", "Drax the Destroyer", "431", "Mantis", "487", "Nebula", "579", "Scarlet Witch", "697", "Vision", "251", "Falcon", "714", "Winter Soldier", "703", "War Machine", "414", "Loki", "655", "Thanos"]
+
+[[movies]]
+imdb_id = "tt5095030"
+title = "Ant-Man and the Wasp"
+release_date = 2018-07-06
+status = "released"
+characters = ["31", "Ant-Man", "708", "Wasp"]
+
+[[movies]]
+imdb_id = "tt4154664"
+title = "Captain Marvel"
+release_date = 2019-03-08
+status = "released"
+characters = ["157", "Captain Marvel", "489", "Nick Fury"]
+
+[[movies]]
+imdb_id = "tt4154796"
+title = "Avengers: Endgame"
+release_date = 2019-04-26
+status = "released"
+characters = ["346", "Iron Man", "149", "Captain America", "659", "Thor", "332", "Hulk", "107", "Black Widow", "313", "Hawkeye", "31", "Ant-Man", "157", "Captain Marvel", "655", "Thanos", "487", "Nebula", "703", "War Machine", "566", "Rocket Raccoon"]
+
+[[movies]]
+imdb_id = "tt6320628"
+title = "Spider-Man: Far from Home"
+release_date = 2019-07-02
+status = "released"
+characters = ["620", "Spider-Man", "479", "Mysterio", "489", "Nick Fury"]
+
+[[movies]]
+imdb_id = "tt3480822"
+title = "Black Widow"
+release_date = 2021-07-09
+status = "released"
+characters = ["107", "Black Widow", "653", "Taskmaster"]
+
+[[movies]]
+imdb_id = "tt9376612"
+title = "Shang-Chi and the Legend of the Ten Rings"
+release_date = 2021-09-03
+status = "released"
+characters = ["587", "Shang-Chi"]
+
+[[movies]]
+imdb_id = "tt9032400"
+title = "Eternals"
+release_date = 2021-11-05
+status = "released"
+characters = []
+
+[[movies]]
+imdb_id = "tt10872600"
+title = "Spider-Man: No Way Home"
+release_date = 2021-12-17
+status = "released"
+characters = ["620", "Spider-Man", "226", "Doctor Strange", "299", "Green Goblin", "225", "Doctor Octopus", "237", "Electro", "572", "Sandman", "412", "Lizard"]
+
+[[movies]]
+imdb_id = "tt9419884"
+title = "Doctor Strange in the Multiverse of Madness"
+release_date = 2022-05-06
+status = "released"
+characters = ["226", "Doctor Strange", "579", "Scarlet Witch"]
+
+[[movies]]
+imdb_id = "tt10648342"
+title = "Thor: Love and Thunder"
+release_date = 2022-07-08
+status = "released"
+characters = ["659", "Thor", "684", "Valkyrie"]
+
+[[movies]]
+imdb_id = "tt9114286"
+title = "Black Panther: Wakanda Forever"
+release_date = 2022-11-11
+status = "released"
+characters = []
+
+[[movies]]
+imdb_id = "tt10954600"
+title = "Ant-Man and the Wasp: Quantumania"
+release_date = 2023-02-17
+status = "released"
+characters = ["31", "Ant-Man", "708", "Wasp"]
+
+[[movies]]
+imdb_id = "tt6791350"
+title = "Guardians of the Galaxy Vol. 3"
+release_date = 2023-05-05
+status = "released"
+characters = ["630", "Star-Lord", "275", "Gamora", "303", "Groot", "566", "Rocket Raccoon", "234", "Drax the Destroyer", "487", "Nebula", "431", "Mantis"]
+
+[[movies]]
+imdb_id = "tt10676048"
+title = "The Marvels"
+release_date = 2023-11-10
+status = "released"
+characters = ["157", "Captain Marvel", "489", "Nick Fury"]
+
+[[movies]]
+imdb_id = "tt6263850"
+title = "Deadpool & Wolverine"
+release_date = 2024-07-26
+status = "released"
+characters = ["213", "Deadpool", "717", "Wolverine"]
+
+[[movies]]
+imdb_id = "tt14513804"
+title = "Captain America: Brave New World"
+release_date = 2025-02-14
+status = "released"
+characters = ["251", "Falcon"]
+
+[[movies]]
+imdb_id = "tt20969586"
+title = "Thunderbolts*"
+release_date = 2025-05-02
+status = "released"
+characters = ["583", "Sentry", "653", "Taskmaster", "714", "Winter Soldier"]
+
+[[movies]]
+imdb_id = "tt10676052"
+title = "The Fantastic Four: First Steps"
+release_date = 2025-07-25
+status = "released"
+characters = ["456", "Mister Fantastic", "344", "Invisible Woman", "333", "Human Torch", "658", "Thing", "598", "Silver Surfer", "273", "Galactus"]
+
+[[movies]]
+imdb_id = "tt22084616"
+title = "Spider-Man: Brand New Day"
+release_date = 2026-07-31
+status = "released"
+characters = ["620", "Spider-Man"]
+
+[[movies]]
+imdb_id = "tt21357150"
+title = "Avengers: Doomsday"
+release_date = 2026-12-18
+status = "announced"
+characters = ["222", "Doctor Doom", "659", "Thor", "456", "Mister Fantastic", "344", "Invisible Woman", "333", "Human Torch", "658", "Thing", "714", "Winter Soldier"]
+
+[[movies]]
+imdb_id = "tt21361444"
+title = "Avengers: Secret Wars"
+release_date = 2027-12-17
+status = "announced"
+characters = []
+
