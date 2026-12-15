@@ -4600,14 +4600,17 @@ dependencies = [
 name = "marvel-api"
 version = "0.1.0"
 dependencies = [
+ "chrono",
  "laravel-rust",
  "marvel-application",
  "marvel-core",
+ "marvel-domain",
  "marvel-infrastructure",
  "serde",
  "serde_json",
  "tracing",
  "tracing-subscriber",
+ "uuid",
 ]
 
 [[package]]
@@ -4642,6 +4645,7 @@ dependencies = [
 name = "marvel-cli"
 version = "0.1.0"
 dependencies = [
+ "chrono",
  "clap",
  "dirs 6.0.0",
  "reqwest",

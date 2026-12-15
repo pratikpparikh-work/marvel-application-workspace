@@ -8,6 +8,7 @@ mod api_client;
 mod auth;
 mod catalog;
 mod commands;
+mod releases;
 
 use api_client::ApiClient;
 use auth::TokenStore;
@@ -94,6 +95,12 @@ enum Commands {
         delay_seconds: u64,
     },
 
+    #[command(about = "Release calendar: list, sync and inspect movie and comic releases")]
+    Releases {
+        #[command(subcommand)]
+        command: releases::ReleaseCommands,
+    },
+
     #[command(about = "List synced characters from the local database")]
     List {
         #[arg(short, long, default_value_t = 1, help = "Page number")]
@@ -148,6 +155,13 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             limit,
             search,
         } => commands::list_characters(&api_client, &token_store, *page, *limit, search).await,
+        Commands::Releases { command } => {
+            match releases::run(&api_client, &token_store, command).await {
+                Ok(0) => Ok(()),
+                Ok(code) => std::process::exit(code),
+                Err(e) => Err(e),
+            }
+        }
     };
 
     if let Err(e) = result {

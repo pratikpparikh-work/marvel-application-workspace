@@ -165,6 +165,50 @@ impl ApiClient {
     }
 }
 
+impl ApiClient {
+    pub async fn list_releases(
+        &self,
+        token: &str,
+        start: chrono::NaiveDate,
+        end: chrono::NaiveDate,
+        kind: &str,
+        variants: bool,
+        query: Option<&str>,
+    ) -> Result<crate::releases::ReleaseList, Box<dyn std::error::Error>> {
+        let mut params: Vec<(&str, String)> = vec![
+            ("start", start.to_string()),
+            ("end", end.to_string()),
+            ("kind", kind.to_string()),
+            ("variants", variants.to_string()),
+        ];
+        if let Some(q) = query {
+            params.push(("q", q.to_string()));
+        }
+        let url = format!(
+            "{}/api/v1/releases?{}",
+            self.base_url,
+            serde_urlencoded::to_string(&params)?
+        );
+        let resp = self.client.get(&url).bearer_auth(token).send().await?;
+        json_or_error(resp).await
+    }
+}
+
+pub async fn json_or_error<T: serde::de::DeserializeOwned>(
+    resp: reqwest::Response,
+) -> Result<T, Box<dyn std::error::Error>> {
+    let status = resp.status();
+    if status.is_success() {
+        return Ok(resp.json().await?);
+    }
+    let body: serde_json::Value = resp.json().await.unwrap_or(serde_json::Value::Null);
+    let message = body["error"]["message"]
+        .as_str()
+        .map(str::to_string)
+        .unwrap_or_else(|| status.to_string());
+    Err(format!("HTTP {}: {}", status.as_u16(), message).into())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
