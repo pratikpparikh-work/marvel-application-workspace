@@ -78,6 +78,25 @@ pub enum ReleaseCommands {
         delay_seconds: u64,
     },
 
+    #[command(about = "Import comics from the configured comic source (admin)")]
+    SyncComics {
+        #[arg(long, help = "Window start, YYYY-MM-DD (default: 8 weeks ago)")]
+        start: Option<NaiveDate>,
+
+        #[arg(long, help = "Window end, YYYY-MM-DD (default: 26 weeks ahead)")]
+        end: Option<NaiveDate>,
+    },
+
+    #[command(about = "Sync movies, then comics for the default window (admin)")]
+    SyncAll {
+        #[arg(
+            long,
+            default_value_t = 0,
+            help = "Seconds between OMDb calls (max 10)"
+        )]
+        delay_seconds: u64,
+    },
+
     #[command(
         about = "Search OMDb for Marvel films in a year that are not in the catalog (admin)"
     )]
@@ -107,6 +126,16 @@ pub fn render_report(report: &SyncReport) -> String {
         out.push_str(&format!("  ! {}\n", message));
     }
     out
+}
+
+pub fn combined_exit_code(codes: &[i32]) -> i32 {
+    if codes.contains(&1) {
+        1
+    } else if codes.contains(&2) {
+        2
+    } else {
+        0
+    }
 }
 
 pub fn exit_code(outcome: &str) -> i32 {
@@ -300,6 +329,40 @@ pub async fn run(
             print!("{}", render_report(&report));
             Ok(exit_code(&report.outcome))
         }
+        ReleaseCommands::SyncComics { start, end } => {
+            let token = require_token(token_store)?;
+            let report = api_client.sync_comics(&token, *start, *end).await?;
+            print!("{}", render_report(&report));
+            Ok(exit_code(&report.outcome))
+        }
+        ReleaseCommands::SyncAll { delay_seconds } => {
+            let token = require_token(token_store)?;
+            let mut codes = Vec::new();
+            match api_client
+                .sync_movies(&token, None, false, *delay_seconds)
+                .await
+            {
+                Ok(report) => {
+                    print!("{}", render_report(&report));
+                    codes.push(exit_code(&report.outcome));
+                }
+                Err(e) => {
+                    eprintln!("Movie sync failed: {}", e);
+                    codes.push(1);
+                }
+            }
+            match api_client.sync_comics(&token, None, None).await {
+                Ok(report) => {
+                    print!("{}", render_report(&report));
+                    codes.push(exit_code(&report.outcome));
+                }
+                Err(e) => {
+                    eprintln!("Comic sync failed: {}", e);
+                    codes.push(1);
+                }
+            }
+            Ok(combined_exit_code(&codes))
+        }
         ReleaseCommands::Discover { year } => {
             let token = require_token(token_store)?;
             let candidates = api_client.discover_movies(&token, *year).await?;
@@ -335,6 +398,9 @@ mod tests {
         assert_eq!(exit_code("skipped"), 0);
         assert_eq!(exit_code("partial"), 2);
         assert_eq!(exit_code("failed"), 1);
+        assert_eq!(combined_exit_code(&[0, 0]), 0);
+        assert_eq!(combined_exit_code(&[0, 2]), 2);
+        assert_eq!(combined_exit_code(&[2, 1]), 1);
     }
 
     #[test]
