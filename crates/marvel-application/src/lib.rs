@@ -9,7 +9,7 @@ pub use dtos::*;
 pub use external::{ExternalApiClient, SuperheroCharacter};
 pub use queries::*;
 pub use services::{
-    AppearanceService, AuthService, CharacterService, FavoriteService, PowerService, RosterService,
-    SyncService, TeamService,
+    AppearanceService, AuthService, CharacterService, FavoriteService, PowerService,
+    ReleaseService, RosterService, SyncService, TeamService,
 };
 pub use traits::*;
