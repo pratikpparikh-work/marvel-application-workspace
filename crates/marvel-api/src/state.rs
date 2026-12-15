@@ -4,6 +4,7 @@ use marvel_application::{
     AppearanceService, AuthService, CharacterService, FavoriteService, PowerService,
     ReleaseService, RosterService, SyncService, TeamService,
 };
+use marvel_application::{MovieMetadataClient, ReleaseSyncService, ReleaseSyncSettings};
 use marvel_core::AppResult;
 use marvel_infrastructure::{
     AppConfig, Argon2Hasher, Database, MokaCache, PostgresAppearanceRepository,
@@ -12,6 +13,7 @@ use marvel_infrastructure::{
     PostgresTeamRepository, PostgresUserRepository, PqcAlgorithm, PqcSigningKeys, PqcTokenService,
     SuperheroApiClientImpl, decode_pem_key,
 };
+use marvel_infrastructure::{FileMovieCatalog, OmdbClient, OmdbSettings};
 
 #[derive(Clone)]
 pub struct AppState {
@@ -27,6 +29,36 @@ pub struct AppState {
     pub roster_service: RosterService,
     pub sync_service: SyncService,
     pub release_service: ReleaseService,
+    pub release_sync_service: ReleaseSyncService,
+}
+
+pub fn build_release_sync(
+    config: &AppConfig,
+    repo: Arc<dyn marvel_application::ReleaseRepository>,
+    metadata: Option<Arc<dyn MovieMetadataClient>>,
+) -> ReleaseSyncService {
+    let releases = &config.releases;
+    let catalog = Arc::new(FileMovieCatalog::new(releases.movies_file.clone()));
+    let settings = ReleaseSyncSettings {
+        enrich_max_age: chrono::Duration::hours(releases.enrich_max_age_hours.max(0)),
+        window_back: chrono::Duration::weeks(releases.window_weeks_back.max(0)),
+        window_ahead: chrono::Duration::weeks(releases.window_weeks_ahead.max(0)),
+    };
+    ReleaseSyncService::new(repo, catalog, metadata, None, settings)
+}
+
+pub fn build_omdb_client(config: &AppConfig) -> Option<Arc<dyn MovieMetadataClient>> {
+    if !config.external.omdb_configured() {
+        tracing::warn!("MARVEL_EXTERNAL__OMDB_API_KEY is not set; movie enrichment is disabled");
+        return None;
+    }
+    Some(Arc::new(OmdbClient::new(OmdbSettings {
+        base_url: config.external.omdb_base_url.clone(),
+        api_key: config.external.omdb_api_key.trim().to_string(),
+        timeout: std::time::Duration::from_secs(config.releases.request_timeout_seconds.max(1)),
+        max_retries: config.releases.max_retries,
+        backoff_base: std::time::Duration::from_secs(1),
+    })))
 }
 
 pub async fn build_state(config: AppConfig, database: Arc<Database>) -> AppResult<AppState> {
@@ -39,7 +71,8 @@ pub async fn build_state(config: AppConfig, database: Arc<Database>) -> AppResul
     let user_repo = Arc::new(PostgresUserRepository::new(db.clone()));
     let favorite_repo = Arc::new(PostgresFavoriteRepository::new(db.clone()));
     let roster_repo = Arc::new(PostgresRosterRepository::new(db.clone()));
-    let release_repo = Arc::new(PostgresReleaseRepository::new(db.clone()));
+    let release_repo: Arc<dyn marvel_application::ReleaseRepository> =
+        Arc::new(PostgresReleaseRepository::new(db.clone()));
 
     let cache = Arc::new(MokaCache::with_default_ttl(config.cache.max_capacity));
 
@@ -111,14 +144,17 @@ pub async fn build_state(config: AppConfig, database: Arc<Database>) -> AppResul
     let superhero_api_client = Arc::new(SuperheroApiClientImpl::new(
         config.external.superhero_api_token.clone(),
     ));
+    let release_sync_service =
+        build_release_sync(&config, release_repo.clone(), build_omdb_client(&config));
     let sync_service = SyncService::new(
         character_repo.clone(),
         power_repo,
         appearance_repo,
         superhero_api_client,
-    );
+    )
+    .with_release_sync(release_sync_service.clone());
 
-    let release_service = ReleaseService::new(release_repo);
+    let release_service = ReleaseService::new(release_repo.clone());
 
     Ok(AppState {
         config,
@@ -133,5 +169,6 @@ pub async fn build_state(config: AppConfig, database: Arc<Database>) -> AppResul
         roster_service,
         sync_service,
         release_service,
+        release_sync_service,
     })
 }
