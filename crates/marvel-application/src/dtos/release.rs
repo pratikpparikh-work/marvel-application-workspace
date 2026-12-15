@@ -4,6 +4,7 @@ use serde::{Deserialize, Serialize};
 use marvel_core::Id;
 use marvel_domain::{ReleaseKind, ReleaseStatus, SyncState};
 
+use crate::dtos::CharacterResponse;
 use crate::traits::{CharacterRef, DayCount, ReleaseRecord, UpsertStats};
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -137,4 +138,12 @@ impl ReleaseTagSummary {
             ..Self::default()
         }
     }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CharacterSyncResponse {
+    #[serde(flatten)]
+    pub character: CharacterResponse,
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub releases: Option<ReleaseTagSummary>,
 }

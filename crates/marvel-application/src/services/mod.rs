@@ -4,6 +4,7 @@ pub mod character_service;
 pub mod favorite_service;
 pub mod power_service;
 pub mod release_service;
+pub mod release_sync_service;
 pub mod roster_service;
 pub mod sync_service;
 pub mod team_service;
@@ -14,6 +15,9 @@ pub use character_service::CharacterService;
 pub use favorite_service::FavoriteService;
 pub use power_service::PowerService;
 pub use release_service::ReleaseService;
+pub use release_sync_service::{
+    EnrichOptions, ReleaseSyncService, ReleaseSyncSettings, SyncOutcome, SyncReport,
+};
 pub use roster_service::RosterService;
 pub use sync_service::SyncService;
 pub use team_service::TeamService;

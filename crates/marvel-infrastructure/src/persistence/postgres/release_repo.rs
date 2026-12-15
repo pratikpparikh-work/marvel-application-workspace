@@ -9,7 +9,7 @@ use marvel_application::{
     UpsertMode, UpsertStats, UpsertedRelease,
 };
 use marvel_core::Id;
-use marvel_domain::{ComicDetails, MovieDetails, Release, ReleaseKind};
+use marvel_domain::{ComicDetails, MovieDetails, Release, ReleaseKind, SyncState};
 
 use crate::persistence::models::{
     DayCountRow, ReleaseRow, UpsertReturnRow, from_civil_date, to_chrono, to_civil_date,
@@ -465,6 +465,26 @@ impl ReleaseRepository for PostgresReleaseRepository {
                     .enriched_at
                     .map(crate::persistence::models::from_chrono),
             )
+            .statement()
+            .await
+            .map_err(db_err)?;
+        Ok(())
+    }
+
+    async fn mark_sync_state(&self, ids: &[Id], state: SyncState) -> Result<(), RepositoryError> {
+        if ids.is_empty() {
+            return Ok(());
+        }
+        let ids_json =
+            serde_json::to_string(&ids.iter().map(|i| i.to_string()).collect::<Vec<_>>())
+                .map_err(|e| RepositoryError::Serialization(e.to_string()))?;
+        Self::connection()?
+            .query(
+                "UPDATE releases SET sync_state = $1, updated_at = now() \
+                 WHERE id IN (SELECT jsonb_array_elements_text(($2::text)::jsonb)::uuid)",
+            )
+            .bind(state.as_str().to_string())
+            .bind(ids_json)
             .statement()
             .await
             .map_err(db_err)?;

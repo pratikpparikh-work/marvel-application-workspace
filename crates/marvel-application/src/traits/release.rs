@@ -3,7 +3,7 @@ use chrono::NaiveDate;
 use serde::{Deserialize, Serialize};
 
 use marvel_core::Id;
-use marvel_domain::{Release, ReleaseKind};
+use marvel_domain::{Release, ReleaseKind, SyncState};
 
 use crate::traits::RepositoryError;
 
@@ -84,6 +84,7 @@ pub trait ReleaseRepository: Send + Sync {
         release: &Release,
         previous_date: Option<NaiveDate>,
     ) -> Result<(), RepositoryError>;
+    async fn mark_sync_state(&self, ids: &[Id], state: SyncState) -> Result<(), RepositoryError>;
     async fn tag_by_character_refs(
         &self,
         release_id: &Id,

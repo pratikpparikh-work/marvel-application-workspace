@@ -9,7 +9,7 @@ pub use auth::{
 };
 pub use cache::{Cache, DashMapCache, MokaCache};
 pub use config::{AppConfig, ExternalApiConfig, ReleasesConfig};
-pub use external::SuperheroApiClientImpl;
+pub use external::{FileMovieCatalog, OmdbClient, OmdbSettings, SuperheroApiClientImpl};
 pub use persistence::Database;
 pub use persistence::models::{
     AppearanceModel, CharacterModel, CharacterPowerModel, CharacterSummaryRow, FavoriteModel,
