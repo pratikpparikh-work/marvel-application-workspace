@@ -16,7 +16,13 @@ use crate::persistence::models::{
 };
 use crate::persistence::postgres::Database;
 
-pub(crate) const RELEASE_COLUMNS: &str = r#"
+pub(crate) const TAG_FROM_APPEARANCES_SQL: &str = "INSERT INTO release_characters (release_id, character_id) \
+     SELECT DISTINCT r.id, a.character_id FROM appearances a \
+     JOIN releases r ON lower(trim(r.title)) = lower(trim(a.title)) \
+      AND ((a.media_type = 'film' AND r.kind = 'movie') OR (a.media_type = 'comic' AND r.kind = 'comic')) \
+     ON CONFLICT DO NOTHING";
+
+const RELEASE_COLUMNS: &str = r#"
     r.id, r.kind, r.title, r.release_date, r.release_date_override, r.source, r.external_id,
     r.image_url, r.description, r.series, r.issue_number, r.is_variant,
     to_jsonb(r.creators) AS creators, r.price_cents, r.foc_date, r.runtime_minutes, r.rated,
@@ -489,6 +495,15 @@ impl ReleaseRepository for PostgresReleaseRepository {
             .await
             .map_err(db_err)?;
         Ok(())
+    }
+
+    async fn tag_from_appearances(&self) -> Result<u64, RepositoryError> {
+        let result = Self::connection()?
+            .query(TAG_FROM_APPEARANCES_SQL)
+            .statement()
+            .await
+            .map_err(db_err)?;
+        Ok(result.rows_affected())
     }
 
     async fn tag_by_character_refs(
