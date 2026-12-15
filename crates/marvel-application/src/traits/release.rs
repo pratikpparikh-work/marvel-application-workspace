@@ -90,4 +90,5 @@ pub trait ReleaseRepository: Send + Sync {
         release_id: &Id,
         refs: &[String],
     ) -> Result<u64, RepositoryError>;
+    async fn tag_from_appearances(&self) -> Result<u64, RepositoryError>;
 }

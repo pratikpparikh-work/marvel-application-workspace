@@ -2533,3 +2533,8 @@ kbd {
   .cal-chip-label { display: none; }
   .cal-detail { flex-direction: column; }
 }
+
+.detail-tabs { max-width: 320px; margin: var(--space-4) 0; }
+.character-releases { display: flex; flex-direction: column; gap: var(--space-3); }
+.character-releases-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); }
+.character-releases .cal-agenda-wrap, .character-releases .cal-agenda { display: flex; }

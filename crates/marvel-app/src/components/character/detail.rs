@@ -5,9 +5,12 @@ use crate::api::types::{
     CharacterResponse, CharacterSummary, CreateCharacterRequest, UpdateCharacterRequest,
 };
 use crate::app::Route;
+use crate::components::calendar::CharacterReleases;
 use crate::components::character::actions::{FavoriteButton, RosterPicker};
 use crate::components::character::form::CharacterForm;
-use crate::components::common::{notify, CharacterAvatar, EmptyState, Modal, ToastType};
+use crate::components::common::{
+    notify, CharacterAvatar, EmptyState, Modal, Tab, TabBar, ToastType,
+};
 use crate::hooks::{use_api_client, use_auth};
 use crate::stores::library_store::use_library;
 use crate::util::{
@@ -51,6 +54,7 @@ pub fn CharacterDetail(props: CharacterDetailProps) -> Element {
     }
     let mut reload = use_signal(|| 0u32);
     let mut editing = use_signal(|| false);
+    let mut section = use_signal(|| "overview".to_string());
 
     let character = use_resource(move || {
         let client = api.map(|a| a.read().clone());
@@ -234,6 +238,20 @@ pub fn CharacterDetail(props: CharacterDetailProps) -> Element {
                 }
             }
             div {
+                class: "detail-tabs",
+                TabBar {
+                    tabs: vec![
+                        Tab { id: "overview".into(), label: "Overview".into() },
+                        Tab { id: "releases".into(), label: "Releases".into() },
+                    ],
+                    active_tab: section(),
+                    on_tab_change: move |id: String| section.set(id),
+                }
+            }
+            if section() == "releases" {
+                CharacterReleases { character_id: c.id.clone(), alias: c.alias.clone() }
+            } else {
+            div {
                 class: "detail-grid",
                 div {
                     class: "detail-main",
@@ -329,6 +347,7 @@ pub fn CharacterDetail(props: CharacterDetailProps) -> Element {
                         }
                     }
                 }
+            }
             }
             Modal {
                 title: format!("Edit {}", c.alias),

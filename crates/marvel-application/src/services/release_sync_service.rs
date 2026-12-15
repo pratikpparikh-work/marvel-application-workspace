@@ -15,6 +15,8 @@ use crate::external::releases::{
 };
 use crate::traits::{ReleaseRepository, UpsertMode};
 
+pub const MAX_COMIC_WINDOW_DAYS: i64 = 400;
+
 #[derive(Debug, Clone)]
 pub struct ReleaseSyncSettings {
     pub enrich_max_age: chrono::Duration,
@@ -183,6 +185,7 @@ impl ReleaseSyncService {
             .map_err(Self::db)?;
         report.created = stats.created;
         report.updated = stats.updated;
+        report.tagged += self.backfill_from_appearances().await?;
 
         let refs: HashMap<&str, &Vec<String>> = catalog
             .iter()
@@ -279,6 +282,86 @@ impl ReleaseSyncService {
             report.outcome = SyncOutcome::Failed;
             return Ok(report);
         }
+        Ok(report.finish())
+    }
+
+    pub fn comics_configured(&self) -> bool {
+        self.comics.is_some()
+    }
+
+    pub fn default_window(&self, today: NaiveDate) -> (NaiveDate, NaiveDate) {
+        (
+            today - self.settings.window_back,
+            today + self.settings.window_ahead,
+        )
+    }
+
+    pub async fn backfill_from_appearances(&self) -> AppResult<u64> {
+        self.repo.tag_from_appearances().await.map_err(Self::db)
+    }
+
+    pub async fn sync_comics(
+        &self,
+        start: Option<NaiveDate>,
+        end: Option<NaiveDate>,
+    ) -> AppResult<SyncReport> {
+        let mut report = SyncReport::new("comics");
+        let (default_start, default_end) = self.default_window(Utc::now().date_naive());
+        let start = start.unwrap_or(default_start);
+        let end = end.unwrap_or(default_end);
+        if start > end {
+            return Err(AppError::validation("start must be on or before end"));
+        }
+        if (end - start).num_days() > MAX_COMIC_WINDOW_DAYS {
+            return Err(AppError::validation(format!(
+                "comic sync window is limited to {} days",
+                MAX_COMIC_WINDOW_DAYS
+            )));
+        }
+        let Some(source) = self.comics.clone() else {
+            report.outcome = SyncOutcome::Skipped;
+            report
+                .messages
+                .push("No comic source configured; comic sync skipped".into());
+            return Ok(report);
+        };
+
+        let batch = source.fetch_range(start, end, true).await?;
+        report.total = (batch.records.len() + batch.rejected.len()) as u64;
+        report.failed = batch.rejected.len() as u64;
+        for rejected in &batch.rejected {
+            tracing::warn!(source = source.name(), "{}", rejected);
+        }
+        report.messages.extend(batch.rejected.iter().cloned());
+
+        let releases: Vec<Release> = batch
+            .records
+            .iter()
+            .map(|r| r.to_release(source.name()))
+            .collect();
+        let (upserted, stats) = self
+            .repo
+            .upsert(&releases, UpsertMode::Refresh, None)
+            .await
+            .map_err(Self::db)?;
+        report.created = stats.created;
+        report.updated = stats.updated;
+
+        let refs: HashMap<&str, &Vec<String>> = batch
+            .records
+            .iter()
+            .map(|r| (r.external_id.as_str(), &r.characters))
+            .collect();
+        for item in &upserted {
+            if let Some(list) = refs.get(item.release.external_id.as_str()) {
+                report.tagged += self
+                    .repo
+                    .tag_by_character_refs(&item.release.id, list)
+                    .await
+                    .map_err(Self::db)?;
+            }
+        }
+        report.tagged += self.backfill_from_appearances().await?;
         Ok(report.finish())
     }
 

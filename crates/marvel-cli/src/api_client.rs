@@ -269,6 +269,28 @@ impl ApiClient {
         json_or_error(resp).await
     }
 
+    pub async fn sync_comics(
+        &self,
+        token: &str,
+        start: Option<chrono::NaiveDate>,
+        end: Option<chrono::NaiveDate>,
+    ) -> Result<SyncReport, Box<dyn std::error::Error>> {
+        let mut params: Vec<(&str, String)> = Vec::new();
+        if let Some(s) = start {
+            params.push(("start", s.to_string()));
+        }
+        if let Some(e) = end {
+            params.push(("end", e.to_string()));
+        }
+        let url = format!(
+            "{}/api/v1/sync/releases/comics?{}",
+            self.base_url,
+            serde_urlencoded::to_string(&params)?
+        );
+        let resp = self.client.post(&url).bearer_auth(token).send().await?;
+        json_or_error(resp).await
+    }
+
     pub async fn discover_movies(
         &self,
         token: &str,
